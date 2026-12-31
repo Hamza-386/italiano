@@ -77,7 +77,7 @@ function quiet() { utter = null; if (synth?.speaking || synth?.pending) synth.ca
 /* ---------- الميكروفون ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = !!SR; let rec = null;
-function stopMic() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } document.querySelectorAll('.on').forEach(b => { b.classList.remove('on'); b.textContent = b.dataset.t; }); }
+function stopMic() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } document.querySelectorAll('[data-t]').forEach(b => { b.classList.remove('on'); b.textContent = b.dataset.t; delete b.dataset.t; }); }
 const MICERR = {
   'not-allowed': 'لم يُسمح بالميكروفون. اسمح به لهذا الموقع من إعدادات Safari، أو استعمل خانة الكتابة.',
   'service-not-allowed': 'خدمة الكلام متوقفة. فعّل الإملاء: الإعدادات ← عام ← لوحة المفاتيح ← تمكين الإملاء. أو استعمل خانة الكتابة.',
@@ -85,20 +85,23 @@ const MICERR = {
   'no-speech': 'لم أسمع شيئًا. اقترب من الميكروفون وأعد المحاولة.',
   network: 'التعرّف على الصوت يحتاج إلى الإنترنت.'
 };
-function listen(btn, cb) {
+function listen(btn, cb, target) {
   if (rec) { try { rec.stop(); } catch {} return; }
   quiet();
   const r = rec = new SR(); let got = null, failed = false, begun = false, t = 0;
   // Safari على iPhone قد لا يرسل نتيجة نهائية: نأخذ النتائج المؤقتة ونوقف بعد الصمت
   r.lang = 'it-IT'; r.maxAlternatives = 5; r.interimResults = true; r.continuous = false;
-  btn.dataset.t = btn.textContent; btn.textContent = 'أسمعك… تكلّم'; btn.classList.add('on');
+  btn.dataset.t = btn.textContent; btn.textContent = 'لحظة…';
   const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام'; toast(MICERR['no-speech']); } };
-  const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; try { r.stop(); } catch {} setTimeout(finish, 1200); }, ms); };
-  r.onstart = () => { begun = true; halt(10000); };
+  const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; try { r.stop(); } catch {} setTimeout(finish, got ? 150 : 1200); }, ms); };
+  r.onstart = () => { begun = true; if (rec !== r) return; btn.textContent = 'تكلّم الآن'; btn.classList.add('on'); halt(10000); };
   r.onresult = e => {
     const parts = [...e.results];
     got = parts.length === 1 ? [...parts[0]].map(a => a.transcript) : [parts.map(x => x[0].transcript).join(' ')];
-    got = got.filter(x => x.trim()); if (!got.length) got = null; else halt(1600);
+    got = got.filter(x => x.trim()); if (!got.length) { got = null; return; }
+    // الجملة اكتملت: لا ننتظر. ناقصة: نترك وقتًا للتفكير
+    if (target && best(target, got).score >= .99) return finish();
+    halt(parts.at(-1).isFinal ? 600 : target ? 1300 : 1100);
   };
   r.onerror = e => { if (rec !== r || e.error === 'aborted') return; failed = true; diag.mic = 'خطأ: ' + e.error; toast(MICERR[e.error] || 'توقّف الميكروفون. أعد المحاولة أو استعمل خانة الكتابة.'); setTimeout(finish, 400); };
   r.onend = finish;
@@ -294,9 +297,9 @@ ${c.m.slice(-14).map(m => (m.me ? 'LEARNER: ' : 'MARCO: ') + m.it).join('\n') ||
 function send(t) { t = t.trim(); if (!t || chat.wait) return; chat.m.push({ me: true, it: t }); chat.draft = ''; ask(); }
 
 /* ---------- التصحيح: من الميكروفون أو من خانة الكتابة ---------- */
+const wanted = () => V.tab === 'build' ? sentence() : V.tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it;
 function check(alts) {
-  const tab = V.tab, t = tab === 'build' ? sentence() : tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it;
-  const r = best(t, alts), o = tab === 'build' ? V : tab === 'dlg' ? dlg : run;
+  const tab = V.tab, r = best(wanted(), alts), o = tab === 'build' ? V : tab === 'dlg' ? dlg : run;
   o.res = r; if (r.score >= .7) o.show = true; draw();
 }
 /* ---------- الأحداث ---------- */
@@ -307,7 +310,7 @@ const act = {
   ok: () => { const s = run.q[run.i]; if (!s.again) grade(s.id, true); step(); },
   no: () => { const s = run.q[run.i]; grade(s.id, false); run.q.push({ ...s, again: true }); step(); },
   dlg: v => { dlg = { n: +v, i: 0 }; advance(); }, turn: () => { dlg.i++; advance(); },
-  mic: (v, el) => listen(el, check),
+  mic: (v, el) => listen(el, check, wanted()),
   test: (v, el) => listen(el, a => { draw(); toast('سمعتُ: ' + a[0]); }),
   diag: () => { V.diag = true; draw(); },
   chat: v => { chat = { s: +v, m: [] }; go('chat'); ask(); }, retry: ask,
