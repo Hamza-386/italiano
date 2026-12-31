@@ -109,7 +109,12 @@ function listen(btn, cb, target) {
   t = setTimeout(() => { if (rec === r && !begun) { failed = true; diag.mic = 'لم يبدأ'; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة تحت الجملة.'); } }, 15000);
 }
 const NUM = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 10: 'dieci', 11: 'undici', 12: 'dodici', 13: 'tredici', 15: 'quindici', 20: 'venti', 30: 'trenta', 40: 'quaranta', 50: 'cinquanta', 60: 'sessanta', 70: 'settanta', 80: 'ottanta', 90: 'novanta', 100: 'cento' };
-const words = s => s.toLowerCase().replace(/€/g, ' euro ')
+NUM[14] = 'quattordici'; NUM[16] = 'sedici'; NUM[17] = 'diciassette'; NUM[18] = 'diciotto'; NUM[19] = 'diciannove';
+for (let t = 20; t < 100; t += 10) for (let u = 1; u < 10; u++) NUM[t + u] = (u === 1 || u === 8 ? NUM[t].slice(0, -1) : NUM[t]) + NUM[u];
+// المتصفح يكتب الأسعار والساعات أرقامًا: 2,50 € و 3:30
+const words = s => s.toLowerCase().replace(/quant['’]\s*è/g, 'quanto è')
+  .replace(/€\s*(\d+)[,.](\d\d)\b/g, '$1 euro e $2').replace(/(\d+)[,.](\d\d)\s*(?:€|euro)/g, '$1 euro e $2')
+  .replace(/(\d+)[:.]30\b/g, '$1 e mezza').replace(/(\d+)[:.]00\b/g, '$1').replace(/€/g, ' euro ')
   .replace(/\d+/g, n => ' ' + (NUM[n] || (n.length < 10 && [...n].every(d => NUM[d]) ? [...n].map(d => NUM[d]).join(' ') : n)) + ' ')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 // أطول تتابع مشترك بين ما قيل والمطلوب
@@ -131,6 +136,7 @@ const btn = (act, label, cls = '', arg = '') => `<button type="button" data-a="$
 const typed = () => `<form id="tf" class="row" style="flex-wrap:nowrap;width:100%"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="قلها بميكروفون لوحة المفاتيح أو اكتبها" placeholder="Scrivi o detta..."><button>صحّح</button></form><p class="soft sm">الميكروفون لا يعمل؟ اضغط على الخانة، اختر لوحة المفاتيح الإيطالية، ثم رمز الميكروفون فيها.</p>`;
 const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 const notSafari = ios && (navigator.standalone || /CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp|Line|Telegram/i.test(ua) || !/Safari/.test(ua));
+const jumal = n => n === 1 ? 'جملة واحدة' : n === 2 ? 'جملتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} جمل` : `${n} جملة`;
 const hear = t => btn('say', 'استمع', 'blue', t) + btn('slow', 'ببطء', '', t);
 const TABS = [['home', 'الدروس'], ['build', 'ركّب جملة'], ['talk', 'حوارات'], ['book', 'كل الجمل'], ['sos', 'طوارئ']];
 
@@ -151,10 +157,10 @@ home() {
   <p>اسمع، ردّد، ثم قلها من الذاكرة. كل درس تنهيه يلوّن بلاطة في الجدار.</p>
   <div class="wall">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${i === n ? 'next' : ''}" aria-label="الدرس ${i + 1}: ${l.t}${S.done[l.id] ? ' (منجز)' : ''}">${tile(i, S.done[l.id])}</button>`).join('')}</div>
   ${notSafari ? '<p class="note">افتح هذا الرابط في تطبيق Safari نفسه. الميكروفون قد لا يعمل في المتصفحات الأخرى أو من أيقونة الشاشة الرئيسية.</p>' : ''}
-  <div class="row">${cur ? btn('lesson', `ابدأ: ${cur.t}`, 'go', n) : ''}${d ? btn('review', `راجع ${d} جملة`, cur ? '' : 'go') : ''}</div>
-  <p class="sm">${k ? `${k} جملة تقولها من الذاكرة` : 'لم تحفظ جملًا بعد'}${st ? `، وأيام متتالية: ${st}` : ''}</p></div></section>
+  <div class="row">${cur ? btn('lesson', `ابدأ: ${cur.t}`, 'go', n) : ''}${d ? btn('review', `راجع ${jumal(d)}`, cur ? '' : 'go') : ''}</div>
+  <p class="sm">${k ? `تقول من الذاكرة ${jumal(k)}` : 'لم تحفظ جملًا بعد'}${st ? `، وأيام متتالية: ${st}` : ''}</p></div></section>
   <section class="w stack"><div><h2>خطة أسبوعين</h2><p class="soft">درس جديد كل يوم مع المراجعة، ثم استعمل جملة واحدة منه مع شخص حقيقي في نفس اليوم.</p></div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${S.done[l.id] ? 'done' : ''}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span><small class="tag">${S.done[l.id] ? 'منجز' : '10 جمل'}</small></button>`).join('')}</div>
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${S.done[l.id] ? 'done' : ''}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span><small class="tag">${S.done[l.id] ? 'منجز' : jumal(l.p.length)}</small></button>`).join('')}</div>
   <div><h2>لتكون الجمل عنك</h2><div class="row" style="margin-top:10px"><label>اسمك بحروف لاتينية<input id="name" dir="ltr" maxlength="30" autocomplete="given-name" placeholder="Karim" value="${esc(S.set.name)}"></label>
   <label>بلدك<select id="country">${COUNTRIES.map((c, i) => `<option value="${i}"${i == S.set.country ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></label>
   <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></div>
@@ -211,7 +217,7 @@ book() {
   return `<section class="w stack"><div><h1>كل الجمل</h1><p class="soft">ابحث بالعربية أو الإيطالية عندما تحتاج جملة الآن.</p></div><input id="q" type="search" aria-label="بحث" placeholder="مثال: إيجار، قطار، caffè" value="${esc(V.q)}"><div id="res">${found()}</div></section>`;
 },
 sos() {
-  return `<section class="w stack"><div class="card" style="background:#c8281e;color:#fff"><h1>اتصل بـ 112</h1><p>رقم الطوارئ في إيطاليا: مجاني، للشرطة والإسعاف والإطفاء. قل أولًا أين أنت.</p><div class="row"><a href="tel:112" style="background:#fff;color:#a01c14;padding:10px 22px;border-radius:12px;font-weight:800;text-decoration:none">112</a></div></div>
+  return `<section class="w stack"><div class="card" style="background:#c8281e;color:#fff"><h1>اتصل بـ 112</h1><p>رقم الطوارئ في إيطاليا: مجاني، للشرطة والإسعاف والإطفاء. قل أولًا أين أنت. إذا لم يُجب: 118 للإسعاف و115 للإطفاء.</p><div class="row"><a href="tel:112" style="background:#fff;color:#a01c14;padding:10px 22px;border-radius:12px;font-weight:800;text-decoration:none">112</a></div></div>
   <div>${SOS.map(line).join('')}</div></section>`;
 }};
 const line = p => `<div class="ph"><div><div>${esc(p.ar)}</div><span class="it" lang="it">${esc(p.it)}</span><div class="soft sm">${esc(p.pr)}</div></div>${btn('say', 'استمع', 'blue', p.it)}</div>`;

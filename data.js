@@ -47,7 +47,7 @@ B|Prego, buona giornata|پريگو، بوونا جورناتا|عفوًا، يو
 Mi chiamo {name}|مي كيامو …|اسمي {name}
 Come si chiama?|كومه سي كياما|ما اسمك؟ (بأدب)
 Come ti chiami?|كومه تي كيامي|ما اسمك؟ (لشاب أو صديق)
-Piacere di conoscerti|پياتشيره دي كونوشيرتي|سعيد بمعرفتك
+Piacere di conoscerti|پياتشيره دي كونوشيرتي|سعيد بمعرفتك|بأدب مع شخص أكبر أو في مكتب: Piacere di conoscerla
 Di dove sei?|دي دوڤه سيي|من أين أنت؟
 Vengo {from}|ڤينگو {fromPr}|أنا من {country}
 Come stai?|كومه ستاي|كيف حالك؟
@@ -66,20 +66,20 @@ B|Grazie, sto imparando l'italiano|گراتسيه، ستو إيمپاراندو 
 `) } },
 { id: 'l3', t: 'في البار والمطعم', s: 'اطلب وادفع بثقة', p: rows(`
 Vorrei un caffè|ڤورّيي اون كافّيه|أريد قهوة (بأدب)|كلمة Vorrei هي مفتاح كل طلب. وقهوتهم صغيرة ومركّزة
-Un cappuccino e un cornetto|اون كاپّوتشينو إه اون كورنيتّو|كابتشينو وكرواسون
-Un bicchiere d'acqua, per favore|اون بيكّييره داكوا، پير فاڤوره|كأس ماء من فضلك
+Un cappuccino e un cornetto|اون كاپّوتّشينو إه اون كورنيتّو|كابتشينو وكرواسون|في شمال إيطاليا يسمّونه غالبًا brioche
+Un bicchiere d'acqua, per favore|اون بيكّييره داكّوا، پير فاڤوره|كأس ماء من فضلك
 Quanto costa?|كوانتو كوستا|كم سعره؟
 Il conto, per favore|إيل كونتو، پير فاڤوره|الحساب من فضلك
 Posso pagare con la carta?|پوسّو پاگاره كون لا كارتا|هل يمكنني الدفع بالبطاقة؟
 Da portare via|دا پورتاره ڤيا|سفري (لآخذه معي)
-Non mangio carne di maiale|نون مانجو كارنه دي مايالِه|لا آكل لحم الخنزير|انتبه: prosciutto و salame و pancetta كلها خنزير
+Non mangio carne di maiale|نون مانجو كارنه دي مايالِه|لا آكل لحم الخنزير|انتبه: prosciutto و salame و pancetta تكون عادةً من لحم الخنزير
 C'è alcol in questo piatto?|تشيه ألكول إن كويستو پياتّو|هل يوجد كحول في هذا الطبق؟
 Un tavolo per due, per favore|اون تاڤولو پير دويه، پير فاڤوره|طاولة لشخصين من فضلك
 `), d: { t: 'تطلب قهوة في البار', l: talk(`
 A|Buongiorno, mi dica!||صباح الخير، تفضّل ماذا تريد؟
 B|Buongiorno, vorrei un caffè, per favore|بوون جورنو، ڤورّيي اون كافّيه، پير فاڤوره|صباح الخير، أريد قهوة من فضلك
 A|Certo. Altro?||طبعًا. شيء آخر؟
-B|Un cornetto e un bicchiere d'acqua|اون كورنيتّو إه اون بيكّييره داكوا|كرواسون وكأس ماء
+B|Un cornetto e un bicchiere d'acqua|اون كورنيتّو إه اون بيكّييره داكّوا|كرواسون وكأس ماء
 A|Ecco a Lei.||تفضّل.
 B|Grazie, quanto costa?|گراتسيه، كوانتو كوستا|شكرًا، كم السعر؟
 A|Tre euro.||ثلاثة يورو.
@@ -97,6 +97,9 @@ Settanta, ottanta, novanta|سيتّانتا، أوتّانتا، نوڤانتا|
 Cento euro|تشينتو إيورو|مئة يورو|كلمة euro لا تتغيّر في الجمع
 Due euro e cinquanta|دويه إيورو إه تشينكوانتا|يوروان ونصف (2,50)
 È troppo caro|إيه تروپّو كارو|هذا غالٍ جدًا
+Quattordici, sedici|كواتّورديتشي، سيديتشي|14، 16
+Diciassette, diciotto, diciannove|ديتشاسّيتّه، ديتشوتّو، ديتشانّوڤه|17، 18، 19
+Ventuno, ventidue, ventitré|ڤينتونو، ڤينتيدويه، ڤينتيتريه|21، 22، 23|العشرات + الرقم. مع uno و otto يسقط آخر حرف: ventuno، ventotto
 `), d: { t: 'تشتري من السوق', l: talk(`
 A|Buongiorno, desidera?||صباح الخير، ماذا ترغب؟
 B|Buongiorno, quanto costano le mele?|بوون جورنو، كوانتو كوستانو ليه ميله|صباح الخير، بكم التفاح؟
@@ -117,7 +120,7 @@ A destra|أ ديسترا|إلى اليمين
 A sinistra|أ سينيسترا|إلى اليسار
 Sempre dritto|سيمپره دريتّو|على طول، إلى الأمام
 Mi sono perso|مي سونو پيرسو|لقد تُهت|المؤنث: Mi sono persa
-Cerco questo indirizzo|تشيركو كويستو إينديريتسو|أبحث عن هذا العنوان
+Cerco questo indirizzo|تشيركو كويستو إينديريتسّو|أبحث عن هذا العنوان
 `), d: { t: 'تسأل عن المحطة', l: talk(`
 B|Scusi, dov'è la stazione?|سكوزي، دوڤيه لا ستاتسيونه|عذرًا، أين المحطة؟
 A|Vada sempre dritto, poi a destra.||امشِ على طول، ثم إلى اليمين.
@@ -152,9 +155,9 @@ A|Dal binario quattro. Buon viaggio!||من الرصيف أربعة. رحلة س�
 { id: 'l7', t: 'التسوق', s: 'السوبرماركت والملابس', p: rows(`
 Dove trovo il latte?|دوڤه تروڤو إيل لاتّه|أين أجد الحليب؟
 Sto solo guardando, grazie|ستو سولو گوارداندو، گراتسيه|أنا أتفرّج فقط، شكرًا
-Posso provarlo?|پوسّو پروڤارلو|هل يمكنني تجربته؟
+Posso provarlo?|پوسّو پروڤارلو|هل يمكنني تجربته؟|للمؤنث، مثل giacca (سترة): Posso provarla?
 Ha una taglia più grande?|آ اونا تاليا پيو گرانده|هل لديك مقاس أكبر؟
-È troppo piccolo|إيه تروپّو پيكّولو|إنه صغير جدًا
+È troppo piccolo|إيه تروپّو پيكّولو|إنه صغير جدًا|للمؤنث: troppo piccola
 C'è uno sconto?|تشيه اونو سكونتو|هل يوجد تخفيض؟
 Lo prendo|لو پريندو|سآخذه
 Un sacchetto, per favore|اون ساكّيتّو، پير فاڤوره|كيس من فضلك
@@ -165,27 +168,27 @@ A|Buonasera, posso aiutarla?||مساء الخير، هل أساعدك؟
 B|Sì, cerco una giacca|سي، تشيركو اونا جاكّا|نعم، أبحث عن سترة
 A|Questa costa quaranta euro.||هذه سعرها أربعون يورو.
 B|Posso provarla?|پوسّو پروڤارلا|هل يمكنني تجربتها؟
-A|Certo! Come va?||طبعًا! كيف هي عليك؟
+A|Certo! Come le sta?||طبعًا! كيف هي عليك؟
 B|È troppo piccola. Ha una taglia più grande?|إيه تروپّو پيكّولا. آ اونا تاليا پيو گرانده|صغيرة جدًا. هل لديك مقاس أكبر؟
 A|Sì, ecco qui.||نعم، تفضّل.
 B|Perfetto, la prendo|پيرفيتّو، لا پريندو|ممتاز، سآخذها
 `) } },
 { id: 'l8', t: 'السكن', s: 'غرفة، إيجار، عقد', p: rows(`
 Cerco una stanza in affitto|تشيركو اونا ستانتسا إن أفّيتّو|أبحث عن غرفة للإيجار
-Quanto è l'affitto al mese?|كوانتو إيه لافّيتّو أل ميزه|كم الإيجار في الشهر؟
+Quant'è l'affitto al mese?|كوانتيه لافّيتّو أل ميزه|كم الإيجار في الشهر؟
 Le spese sono incluse?|ليه سپيزه سونو إينكلوزه|هل المصاريف مشمولة؟|المصاريف = كهرباء وغاز وماء وعمارة
 C'è un contratto regolare?|تشيه اون كونترَاتّو ريگولاره|هل يوجد عقد قانوني؟|لا تدفع مالًا قبل رؤية البيت والعقد
 Quando posso vedere la casa?|كواندو پوسّو ڤيديره لا كازا|متى يمكنني رؤية البيت؟
-Quanto è la caparra?|كوانتو إيه لا كاپارّا|كم مبلغ التأمين؟
+Quant'è la cauzione?|كوانتيه لا كاوتسيونه|كم مبلغ التأمين؟|هو المبلغ الذي يُعاد لك عند الخروج. يسمّيه بعضهم caparra
 È ancora disponibile?|إيه أنكورا ديسپونيبيله|هل ما زال متاحًا؟
 Il riscaldamento non funziona|إيل ريسكالدامينتو نون فونتسيونا|التدفئة لا تعمل
-Non c'è acqua calda|نون تشيه أكوا كالدا|لا يوجد ماء ساخن
+Non c'è acqua calda|نون تشيه أكّوا كالدا|لا يوجد ماء ساخن
 Ho perso le chiavi|أو پيرسو ليه كياڤي|أضعت المفاتيح
 `), d: { t: 'تتصل بشأن غرفة', l: talk(`
 A|Pronto?||ألو؟
 B|Buongiorno, chiamo per la stanza. È ancora disponibile?|بوون جورنو، كيامو پير لا ستانتسا. إيه أنكورا ديسپونيبيله|صباح الخير، أتصل بشأن الغرفة. هل ما زالت متاحة؟
 A|Sì, è ancora libera.||نعم، ما زالت فارغة.
-B|Quanto è l'affitto al mese?|كوانتو إيه لافّيتّو أل ميزه|كم الإيجار في الشهر؟
+B|Quant'è l'affitto al mese?|كوانتيه لافّيتّو أل ميزه|كم الإيجار في الشهر؟
 A|Quattrocento euro.||أربعمئة يورو.
 B|Le spese sono incluse?|ليه سپيزه سونو إينكلوزه|هل المصاريف مشمولة؟
 A|Sì, tutto incluso.||نعم، كل شيء مشمول.
@@ -200,7 +203,7 @@ Posso lasciare il curriculum?|پوسّو لاشاره إيل كورّيكولو�
 Ho esperienza in questo lavoro|أو إيسپيريينتسا إن كويستو لاڤورو|لدي خبرة في هذا العمل
 Posso iniziare subito|پوسّو إينيتسياره سوبيتو|يمكنني البدء فورًا
 Qual è l'orario di lavoro?|كواليه لوراريو دي لاڤورو|ما هي ساعات العمل؟
-Quanto è la paga?|كوانتو إيه لا پاگا|كم الأجر؟
+Quant'è la paga?|كوانتيه لا پاگا|كم الأجر؟
 C'è un contratto?|تشيه اون كونترَاتّو|هل يوجد عقد؟
 Cosa devo fare?|كوزا ديڤو فاره|ماذا يجب أن أفعل؟
 Ho finito|أو فينيتو|لقد انتهيت
@@ -218,7 +221,7 @@ B|Ecco. Grazie mille|إيكّو. گراتسيه ميلّه|تفضّل. شكرً�
 Ho un appuntamento|أو اون أپّونتامينتو|لدي موعد
 Vorrei prendere un appuntamento|ڤورّيي پرينديره اون أپّونتامينتو|أريد أخذ موعد
 Devo rinnovare il permesso di soggiorno|ديڤو رينّوڤاره إيل پيرميسّو دي سوجّورنو|يجب أن أجدّد تصريح الإقامة
-Vorrei richiedere il codice fiscale|ڤورّيي ريكييديره إيل كوديتشه فيسكاله|أريد طلب الرقم الضريبي|يُطلب من مكتب Agenzia delle Entrate وتحتاجه لكل شيء تقريبًا
+Vorrei richiedere il codice fiscale|ڤورّيي ريكييديره إيل كوديتشه فيسكاله|أريد طلب الرقم الضريبي|يُطلب عادةً من مكتب Agenzia delle Entrate مجانًا، وتحتاجه للعمل والسكن والهاتف
 Quali documenti servono?|كوالي دوكومينتي سيرڤونو|ما الوثائق المطلوبة؟
 Ecco il mio passaporto|إيكّو إيل ميو پاسّاپورتو|تفضّل جواز سفري
 Dove devo firmare?|دوڤه ديڤو فيرماره|أين يجب أن أوقّع؟
@@ -246,7 +249,7 @@ Ho la febbre|أو لا فيبّره|لدي حمّى
 Ho la tosse|أو لا توسّه|لدي سعال
 Vorrei qualcosa per il dolore|ڤورّيي كوالكوزا پير إيل دولوره|أريد شيئًا للألم
 Quante volte al giorno?|كوانته ڤولته أل جورنو|كم مرة في اليوم؟
-Sono allergico a questo|سونو أليرجيكو أ كويستو|لدي حساسية من هذا|المؤنث: allergica
+Sono allergico a questo|سونو ألّيرجيكو أ كويستو|لدي حساسية من هذا|المؤنث: allergica
 `), d: { t: 'في الصيدلية', l: talk(`
 A|Buonasera, come posso aiutarla?||مساء الخير، كيف أساعدك؟
 B|Buonasera, non mi sento bene|بووناسيرا، نون مي سينتو بينه|مساء الخير، لا أشعر أنني بخير
@@ -260,20 +263,20 @@ A|Legga il foglietto: qui è scritto tutto.||اقرأ النشرة: كل شيء 
 `) } },
 { id: 'l12', t: 'الوقت والهاتف', s: 'مواعيد ومكالمات', p: rows(`
 Che ore sono?|كيه أوره سونو|كم الساعة؟
-Sono le tre e mezza|سونو ليه تريه إه ميدزا|الساعة الثالثة والنصف
-Oggi, domani, ieri|أودجي، دوماني، ييري|اليوم، غدًا، أمس
+Sono le tre e mezza|سونو ليه تريه إه ميدزّا|الساعة الثالثة والنصف
+Oggi, domani, ieri|أودجّي، دوماني، ييري|اليوم، غدًا، أمس
 Lunedì, martedì, mercoledì|لونيدي، مارتيدي، ميركوليدي|الاثنين، الثلاثاء، الأربعاء
 Giovedì, venerdì|جوڤيدي، ڤينيردي|الخميس، الجمعة
 Sabato e domenica|ساباتو إه دومينيكا|السبت والأحد
 Pronto, chi parla?|پرونتو، كي پارلا|ألو، من يتكلم؟
 Posso richiamare più tardi?|پوسّو ريكياماره پيو تاردي|هل يمكنني معاودة الاتصال لاحقًا؟
-Ci vediamo domani alle cinque|تشي ڤيديامو دوماني أليه تشينكوه|نلتقي غدًا في الخامسة
+Ci vediamo domani alle cinque|تشي ڤيديامو دوماني ألّيه تشينكوه|نلتقي غدًا في الخامسة
 Arrivo tra dieci minuti|أرّيڤو ترا دييتشي مينوتي|أصل بعد عشر دقائق
 `), d: { t: 'تتفق على موعد', l: talk(`
 A|Pronto, ciao! Sei libero domani?||ألو، مرحبًا! هل أنت متفرغ غدًا؟
 B|Sì, a che ora?|سي، أ كيه أورا|نعم، في أي ساعة؟
 A|Alle cinque va bene?||الخامسة مناسبة؟
-B|Alle cinque lavoro. Alle sette?|أليه تشينكوه لاڤورو. أليه سيتّه|في الخامسة أعمل. في السابعة؟
+B|Alle cinque lavoro. Alle sette?|ألّيه تشينكوه لاڤورو. ألّيه سيتّه|في الخامسة أعمل. في السابعة؟
 A|Perfetto. Dove ci vediamo?||ممتاز. أين نلتقي؟
 B|Ci vediamo in centro, davanti alla stazione|تشي ڤيديامو إن تشينترو، داڤانتي ألّا ستاتسيونه|نلتقي في الوسط، أمام المحطة
 A|Va bene, a domani!||حسنًا، إلى الغد!
@@ -283,7 +286,7 @@ B|A domani, ciao|أ دوماني، تشاو|إلى الغد، مع السلام�
 Che lavoro fai?|كيه لاڤورو فاي|ماذا تعمل؟
 Mi piace molto l'Italia|مي پياتشه مولتو ليتاليا|تعجبني إيطاليا كثيرًا
 Che bella giornata!|كيه بيلّا جورناتا|يا له من يوم جميل!
-Oggi fa freddo|أودجي فا فريدّو|الجو بارد اليوم
+Oggi fa freddo|أودجّي فا فريدّو|الجو بارد اليوم
 Hai fame?|آي فامه|هل أنت جائع؟
 Andiamo a prendere un caffè?|أنديامو أ پرينديره اون كافّيه|هل نذهب لشرب قهوة؟
 Sono d'accordo|سونو داكّوردو|أنا موافق
@@ -292,7 +295,7 @@ Come si dice in italiano?|كومه سي ديتشه إن إيتاليانو|كي�
 Cosa significa?|كوزا سينييفيكا|ماذا يعني هذا؟
 `), d: { t: 'تتحدث مع زميل', l: talk(`
 A|Ciao! Come stai oggi?||مرحبًا! كيف حالك اليوم؟
-B|Bene, grazie, ma oggi fa freddo|بينه، گراتسيه، ما أودجي فا فريدّو|بخير، شكرًا، لكن الجو بارد اليوم
+B|Bene, grazie, ma oggi fa freddo|بينه، گراتسيه، ما أودجّي فا فريدّو|بخير، شكرًا، لكن الجو بارد اليوم
 A|È vero! Ti piace l'Italia?||صحيح! هل تعجبك إيطاليا؟
 B|Sì, mi piace molto|سي، مي پياتشه مولتو|نعم، تعجبني كثيرًا
 A|E il cibo?||والطعام؟
@@ -301,8 +304,8 @@ A|Volentieri! Offro io.||بكل سرور! على حسابي.
 B|Davvero? Grazie|داڤّيرو؟ گراتسيه|حقًا؟ شكرًا
 `) } },
 { id: 'l14', t: 'أمس وغدًا', s: 'احكِ ما فعلت وما ستفعل', p: rows(`
-Ieri ho lavorato|ييري أو لاڤوراتو|أمس عملتُ|القاعدة: ho + الفعل بنهاية ato أو uto أو ito
-Ho mangiato una pizza|أو مانجاتو اونا پيتسا|أكلتُ بيتزا
+Ieri ho lavorato|ييري أو لاڤوراتو|أمس عملتُ|القاعدة: ho + الفعل بنهاية ato أو uto أو ito. أما الذهاب والوصول فمع sono
+Ho mangiato una pizza|أو مانجاتو اونا پيتسّا|أكلتُ بيتزا
 Ho capito|أو كاپيتو|فهمتُ
 Non ho capito|نون أو كاپيتو|لم أفهم
 Sono andato in centro|سونو أنداتو إن تشينترو|ذهبتُ إلى وسط المدينة|المؤنث: Sono andata
@@ -313,7 +316,7 @@ La settimana prossima comincio a lavorare|لا سيتّيمانا پروسّيم
 Voglio parlare bene italiano|ڤوليو پارلاره بينه إيتاليانو|أريد أن أتكلم الإيطالية جيدًا
 `), d: { t: 'يوم الاثنين في العمل', l: talk(`
 A|Ciao! Cosa hai fatto ieri?||مرحبًا! ماذا فعلت أمس؟
-B|Sono andato in centro e ho mangiato una pizza|سونو أنداتو إن تشينترو إه أو مانجاتو اونا پيتسا|ذهبت إلى الوسط وأكلت بيتزا
+B|Sono andato in centro e ho mangiato una pizza|سونو أنداتو إن تشينترو إه أو مانجاتو اونا پيتسّا|ذهبت إلى الوسط وأكلت بيتزا
 A|Buona! E stasera cosa fai?||لذيذة! وماذا ستفعل الليلة؟
 B|Stasera resto a casa e studio italiano|ستاسيرا ريستو أ كازا إه ستوديو إيتاليانو|الليلة أبقى في البيت وأدرس الإيطالية
 A|Bravo! Da quanto tempo sei in Italia?||أحسنت! منذ متى أنت في إيطاليا؟
@@ -343,7 +346,7 @@ const SOUNDS = [
   ['c + i / e', 'تش', 'Ciao', 'تشاو', 'مرحبًا'], ['ch', 'ك', 'Chiave', 'كياڤه', 'مفتاح'],
   ['g + i / e', 'ج', 'Gelato', 'جيلاتو', 'مثلجات'], ['gh', 'گ (جيم مصرية)', 'Funghi', 'فونگي', 'فطر'],
   ['gn', 'ني مدموجة', 'Bagno', 'بانيو', 'حمّام'], ['gli', 'لي مدموجة', 'Famiglia', 'فاميليا', 'عائلة'],
-  ['sc + i / e', 'ش', 'Pesce', 'پيشه', 'سمك'], ['z', 'تس', 'Pizza', 'پيتسا', 'بيتزا'],
+  ['sc + i / e', 'ش', 'Pesce', 'پيشه', 'سمك'], ['z', 'تس، وأحيانًا دز', 'Pizza', 'پيتسّا', 'بيتزا'],
   ['p', 'پ (انفجار الشفتين بلا صوت)', 'Pane', 'پانه', 'خبز'], ['v', 'ڤ', 'Vino', 'ڤينو', 'نبيذ'],
   ['حرف مكرر', 'شدّة', 'Nonno', 'نونّو', 'جدّ'], ['h', 'لا تُنطق', 'Hotel', 'أوتيل', 'فندق']
 ];
@@ -378,12 +381,12 @@ la fermata dell'autobus|لا فيرماتا ديلّاوتوبوس|موقف ال
 il supermercato|إيل سوپيرميركاتو|السوبرماركت
 la farmacia|لا فارماتشيا|الصيدلية
 l'ospedale|لوسپيداله|المستشفى
-la questura|لا كويستورا|مركز الشرطة
+la questura|لا كويستورا|مديرية الشرطة (الإقامة)
 l'ufficio postale|لوفّيتشو پوستاله|مكتب البريد
 la moschea|لا موسكيا|المسجد
 `) },
 { t: 'أحتاج / أبحث', a: rows(`
-Vorrei|ڤورّيي|أودّ
+Ho bisogno di|أو بيزونيو دي|أنا بحاجة إلى
 Cerco|تشيركو|أبحث عن
 Mi serve|مي سيرڤه|أحتاج إلى
 `), b: rows(`
@@ -393,7 +396,7 @@ un medico|اون ميديكو|طبيب
 una SIM italiana|اونا سيم إيتاليانا|شريحة هاتف إيطالية
 un'informazione|اونينفورماتسيونه|معلومة
 un appuntamento|اون أپّونتامينتو|موعد
-una bottiglia d'acqua|اونا بوتّيليا داكوا|زجاجة ماء
+una bottiglia d'acqua|اونا بوتّيليا داكّوا|زجاجة ماء
 un caricabatterie|اون كاريكاباتّيريه|شاحن
 `) }
 ];
