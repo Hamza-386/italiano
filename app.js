@@ -43,12 +43,6 @@ function grade(id, ok) {
   S.cards[id] = { box, due: Date.now() + (ok ? GAPS[box] * DAY - 36e5 * 4 : 6e5), ts: Date.now() };
   S.days[today()] = (S.days[today()] || 0) + 1; save();
 }
-function streak() {
-  let n = 0; const d = new Date();
-  if (!S.days[today()]) d.setDate(d.getDate() - 1);
-  while (S.days[today(+d)]) { n++; d.setDate(d.getDate() - 1); }
-  return n;
-}
 
 /* ---------- الصوت ---------- */
 let voice = null, tts = null, warned = false, utter = null;
@@ -112,7 +106,7 @@ const NUM = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei',
 NUM[14] = 'quattordici'; NUM[16] = 'sedici'; NUM[17] = 'diciassette'; NUM[18] = 'diciotto'; NUM[19] = 'diciannove';
 for (let t = 20; t < 100; t += 10) for (let u = 1; u < 10; u++) NUM[t + u] = (u === 1 || u === 8 ? NUM[t].slice(0, -1) : NUM[t]) + NUM[u];
 // المتصفح يكتب الأسعار والساعات أرقامًا: 2,50 € و 3:30
-const words = s => s.toLowerCase().replace(/quant['’]\s*è/g, 'quanto è')
+const words = s => s.toLowerCase().replace(/quant['’]\s*è/g, 'quanto è').replace(/buon[ao]? (giorno|sera|notte)/g, (x, w) => (w === 'giorno' ? 'buon' : 'buona') + w)
   .replace(/€\s*(\d+)[,.](\d\d)\b/g, '$1 euro e $2').replace(/(\d+)[,.](\d\d)\s*(?:€|euro)/g, '$1 euro e $2')
   .replace(/(\d+)[:.]30\b/g, '$1 e mezza').replace(/(\d+)[:.]00\b/g, '$1').replace(/€/g, ' euro ')
   .replace(/\d+/g, n => ' ' + (NUM[n] || (n.length < 10 && [...n].every(d => NUM[d]) ? [...n].map(d => NUM[d]).join(' ') : n)) + ' ')
@@ -133,12 +127,16 @@ let V = { tab: 'home', q: '', grp: 0, a: 0, b: 0 };   // ما يظهر على ا
 let run = null, dlg = null, chat = null, sample = null, tt = 0;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 5000); };
 const btn = (act, label, cls = '', arg = '') => `<button type="button" data-a="${act}" data-v="${esc(arg)}" class="${cls}">${label}</button>`;
-const typed = () => `<form id="tf" class="row" style="flex-wrap:nowrap;width:100%"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="قلها بميكروفون لوحة المفاتيح أو اكتبها" placeholder="Scrivi o detta..."><button>صحّح</button></form><p class="soft sm">الميكروفون لا يعمل؟ اضغط على الخانة، اختر لوحة المفاتيح الإيطالية، ثم رمز الميكروفون فيها.</p>`;
+const typed = () => `<details class="typ"${V.typ || !mic ? ' open' : ''}><summary>${mic ? 'الميكروفون لا يعمل؟ اكتب الجملة' : 'اكتب الجملة'}</summary><form id="tf" class="line"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="اكتب الجملة بالإيطالية" placeholder="Scrivi qui"><button>صحّح</button></form></details>`;
 const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 const notSafari = ios && (navigator.standalone || /CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp|Line|Telegram/i.test(ua) || !/Safari/.test(ua));
 const jumal = n => n === 1 ? 'جملة واحدة' : n === 2 ? 'جملتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} جمل` : `${n} جملة`;
-const hear = t => btn('say', 'استمع', 'blue', t) + btn('slow', 'ببطء', '', t);
-const TABS = [['home', 'الدروس'], ['build', 'ركّب جملة'], ['talk', 'حوارات'], ['book', 'كل الجمل'], ['sos', 'طوارئ']];
+const hear = t => btn('say', 'استمع', 'hear', t) + btn('slow', 'ببطء', '', t);
+const TABS = [['home', 'الدروس'], ['talk', 'حوارات'], ['book', 'الجمل'], ['sos', 'طوارئ']];
+const PARENT = { run: 'home', set: 'home', snd: 'home', dlg: 'talk', chat: 'talk', marco: 'talk', build: 'book' }, FOCUS = ['run', 'dlg', 'chat'];
+const head = (t, back, label = 'رجوع') => `<div class="row top"><h1>${t}</h1>${btn('tab', label, '', back)}</div>`;
+const foot = b => `<div class="foot"><div>${b}</div></div>`;
+const seg = on => `<div class="seg">${[['book', 'ابحث عن جملة'], ['build', 'ركّب جملة']].map(([k, t]) => `<button type="button" data-a="tab" data-v="${k}" aria-pressed="${k === on}">${t}</button>`).join('')}</div>`;
 
 function tile(i, on) {
   const b = on ? '#1b3fa8' : '#c9d5f6', y = on ? '#ffd426' : '#eef2fd', g = on ? '#2f8f5b' : '#dbe4fa', k = i % 4;
@@ -152,79 +150,87 @@ function tile(i, on) {
 
 const views = {
 home() {
-  const n = LESSONS.findIndex(l => !S.done[l.id]), cur = n < 0 ? null : LESSONS[n], d = due().length, k = Object.values(S.cards).filter(c => c.box > 0).length, st = streak();
-  return `<section class="hero"><div class="w"><h1>تكلّم إيطالي من اليوم الأول</h1>
-  <p>اسمع، ردّد، ثم قلها من الذاكرة. كل درس تنهيه يلوّن بلاطة في الجدار.</p>
-  <div class="wall">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${i === n ? 'next' : ''}" aria-label="الدرس ${i + 1}: ${l.t}${S.done[l.id] ? ' (منجز)' : ''}">${tile(i, S.done[l.id])}</button>`).join('')}</div>
-  ${notSafari ? '<p class="note">افتح هذا الرابط في تطبيق Safari نفسه. الميكروفون قد لا يعمل في المتصفحات الأخرى أو من أيقونة الشاشة الرئيسية.</p>' : ''}
-  <div class="row">${cur ? btn('lesson', `ابدأ: ${cur.t}`, 'go', n) : ''}${d ? btn('review', `راجع ${jumal(d)}`, cur ? '' : 'go') : ''}</div>
-  <p class="sm">${k ? `تقول من الذاكرة ${jumal(k)}` : 'لم تحفظ جملًا بعد'}${st ? `، وأيام متتالية: ${st}` : ''}</p></div></section>
-  <section class="w stack"><div><h2>خطة أسبوعين</h2><p class="soft">درس جديد كل يوم مع المراجعة، ثم استعمل جملة واحدة منه مع شخص حقيقي في نفس اليوم.</p></div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${S.done[l.id] ? 'done' : ''}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span><small class="tag">${S.done[l.id] ? 'منجز' : jumal(l.p.length)}</small></button>`).join('')}</div>
-  <div><h2>لتكون الجمل عنك</h2><div class="row" style="margin-top:10px"><label>اسمك بحروف لاتينية<input id="name" dir="ltr" maxlength="30" autocomplete="given-name" placeholder="Karim" value="${esc(S.set.name)}"></label>
+  const n = LESSONS.findIndex(l => !S.done[l.id]), cur = LESSONS[n], d = due().length, ok = LESSONS.filter(l => S.done[l.id]).length;
+  return `<section class="w stack"><div class="row top"><h1>تكلّم إيطالي</h1>${btn('tab', 'الإعدادات', '', 'set')}</div>
+  ${notSafari ? '<p class="note">افتح هذا الرابط في تطبيق Safari ليعمل الميكروفون.</p>' : ''}
+  <div class="today">${cur ? `<p>الدرس ${n + 1} من ${LESSONS.length}</p><h2>${cur.t}</h2><p>${cur.s}</p>${btn('lesson', 'ابدأ الدرس', 'go', n)}` : `<h2>أنهيت كل الدروس</h2><p>راجع الجمل كل يوم حتى لا تنساها.</p>${btn('tab', 'اذهب إلى الحوارات', 'go', 'talk')}`}</div>
+  ${d ? `<button type="button" class="link" data-a="review"><span>راجع ${jumal(d)}<small>جمل تعلّمتها وحان وقت تذكّرها</small></span></button>` : ''}
+  ${S.set.name ? '' : `<button type="button" class="link" data-a="tab" data-v="set"><span>اكتب اسمك وبلدك<small>لتكون الجمل عنك</small></span></button>`}
+  <button type="button" class="link" data-a="tab" data-v="snd"><span>كيف تُقرأ الحروف<small>اضغط واسمع، عشر دقائق تكفي</small></span></button>
+  <div class="row top sub"><h2>كل الدروس</h2><span class="soft sm">أنهيت ${ok} من ${LESSONS.length}</span></div>
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span>${S.done[l.id] ? '<small class="tag">منجز</small>' : ''}</button>`).join('')}</div></section>`;
+},
+set() {
+  return `<section class="w stack">${head('الإعدادات', 'home')}
+  <label>اسمك بحروف لاتينية<input id="name" dir="ltr" maxlength="30" autocomplete="given-name" placeholder="Karim" value="${esc(S.set.name)}"></label>
   <label>بلدك<select id="country">${COUNTRIES.map((c, i) => `<option value="${i}"${i == S.set.country ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></label>
-  <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></div>
-  <div class="card"><h2>افحص الصوت والميكروفون</h2><div class="row">${btn('say', 'جرّب الصوت', 'blue', 'Ciao, come stai?')}${mic ? btn('test', 'جرّب الميكروفون', 'blue') : ''}${btn('diag', 'أظهر النتيجة')}</div>
-  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br><bdi dir="ltr">${esc(ua)}</bdi></p>` : ''}
-  ${ios ? '<p class="sm">لا تسمع شيئًا؟ أوقف الوضع الصامت في الهاتف وارفع الصوت أثناء تشغيل الجملة.</p>' : ''}</div>
-  <div><h2>كيف تُقرأ الحروف</h2><p class="soft">الإيطالية تُنطق كما تُكتب تقريبًا. هذه هي الاستثناءات؛ اضغط لتسمع.</p>
-  <div class="snd" style="margin-top:10px">${SOUNDS.map(s => `<button type="button" data-a="say" data-v="${s[2]}"><span><bdi>${s[0]}</bdi> = ${s[1]}</span><span class="it" style="justify-self:start">${s[2]}</span><small>${s[3]} — ${s[4]}</small></button>`).join('')}</div></div></section>`;
+  <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+  <h2 class="sub">فحص الصوت والميكروفون</h2><div class="two">${btn('say', 'جرّب الصوت', 'hear', 'Ciao, come stai?')}${mic ? btn('test', 'جرّب الميكروفون') : ''}</div>
+  ${ios ? '<p class="soft sm">لا تسمع شيئًا؟ أوقف الوضع الصامت وارفع الصوت.</p>' : ''}
+  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br><bdi dir="ltr">${esc(ua)}</bdi></p>` : btn('diag', 'أظهر نتيجة الفحص')}</section>`;
+},
+snd() {
+  return `<section class="w stack">${head('كيف تُقرأ الحروف', 'home')}<p class="soft">الإيطالية تُنطق كما تُكتب تقريبًا. هذه هي الاستثناءات. اضغط لتسمع.</p>
+  <div class="snd">${SOUNDS.map(s => `<button type="button" data-a="say" data-v="${s[2]}"><span><bdi>${s[0]}</bdi> = ${s[1]}</span><span class="it" style="justify-self:start">${s[2]}</span><small>${s[3]} — ${s[4]}</small></button>`).join('')}</div></section>`;
 },
 run() {
   const st = run.q[run.i];
-  if (!st) return `<section class="w stack"><div class="card"><h2>${run.l ? 'أنهيت الجمل' : 'انتهت المراجعة'}</h2><p>${run.l ? 'الآن استعملها في حوار قصير، وبه يكتمل الدرس.' : 'ستعود كل جملة في الوقت المناسب قبل أن تنساها.'}</p><div class="row">${run.l ? btn('dlg', 'ابدأ الحوار', 'go', LESSONS.indexOf(run.l)) : ''}${btn('tab', 'الرئيسية', '', 'home')}</div></div></section>`;
+  if (!st) return `<section class="w stack">${head(run.l ? 'أنهيت الجمل' : 'انتهت المراجعة', 'home', 'خروج')}<p>${run.l ? 'بقي حوار قصير تستعمل فيه هذه الجمل، وبه يكتمل الدرس.' : 'ستعود كل جملة في الوقت المناسب قبل أن تنساها.'}</p></section>${foot(run.l ? btn('dlg', 'ابدأ الحوار', 'go', LESSONS.indexOf(run.l)) : btn('tab', 'العودة إلى الدروس', 'go', 'home'))}`;
   const p = card(st.id), learn = st.k === 'learn', show = learn || run.show;
-  return `<section class="w stack"><div class="row top"><h3>${run.l ? run.l.t : 'مراجعة'}<small class="soft cnt">${run.i + 1} من ${run.q.length}</small></h3>${btn('tab', 'خروج', '', 'home')}</div>
-  <div class="bar" role="progressbar" aria-valuenow="${run.i}" aria-valuemax="${run.q.length}" aria-label="التقدّم"><i style="width:${run.i / run.q.length * 100}%"></i></div>
-  <div class="card play"><p class="soft">${learn ? 'اسمع ثم ردّد بصوت عالٍ' : 'قلها بالإيطالية من الذاكرة'}</p>
-  ${show ? `<p class="it" lang="it">${esc(p.it)}</p><p class="pr">${esc(p.pr)}</p>` : ''}<p class="ar">${esc(p.ar)}</p>${show && p.note ? `<p class="note">${p.note}</p>` : ''}
-  ${heard(run.res)}
-  ${show ? `<div class="row">${hear(p.it)}</div>` : ''}
-  <div class="row">${mic ? btn('mic', run.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}
-  ${learn ? btn('next', 'التالي', 'go') : show ? (run.res?.score >= .7 ? btn('ok', 'التالي', 'go') : btn('ok', 'عرفتها', 'go') + btn('no', 'لم أعرفها')) : btn('show', 'أظهر الجواب', mic ? '' : 'go')}</div>${typed()}</div></section>`;
+  return `<section class="w stack"><div class="row top"><h2 class="ttl">${run.l ? run.l.t : 'مراجعة'}</h2>${btn('tab', 'خروج', '', 'home')}</div>
+  <div class="prog"><div class="bar" role="progressbar" aria-valuenow="${run.i}" aria-valuemax="${run.q.length}" aria-label="التقدّم"><i style="width:${run.i / run.q.length * 100}%"></i></div><span class="soft sm">${run.i + 1} من ${run.q.length}</span></div>
+  <div class="card"><p class="ask">${learn ? 'اسمع ثم كرّر بصوت عالٍ' : show ? 'هذا هو الجواب' : 'كيف تقولها بالإيطالية؟'}</p>
+  <p class="ar">${esc(p.ar)}</p>${show ? `<p class="it" lang="it">${esc(p.it)}</p><p class="pr">${esc(p.pr)}</p><div class="two">${hear(p.it)}</div>` : ''}
+  ${mic ? btn('mic', run.res ? 'أعد المحاولة' : 'اضغط وتكلّم', 'blue') : ''}${heard(run.res)}
+  ${show && p.note ? `<p class="soft sm">${p.note}</p>` : ''}</div>${typed()}</section>
+  ${foot(learn ? btn('next', 'التالي', 'go') : show ? (run.res?.score >= .7 ? btn('ok', 'التالي', 'go') : btn('no', 'لم أعرفها') + btn('ok', 'عرفتها', 'go')) : btn('show', 'أظهر الجواب'))}`;
 },
 dlg() {
   const D = LESSONS[dlg.n].d, L = D.l.map(fill), cur = L[dlg.i];
-  const say1 = (m, last) => `<div class="msg ${m.me ? 'me' : ''}"><span class="it" lang="it" style="font-size:19px">${esc(m.it)}</span><span class="soft sm">${esc(m.ar)}</span>${btn('say', 'استمع', '', m.it)}</div>`;
-  return `<section class="w"><div class="row top"><h2>${D.t}</h2>${btn('tab', 'خروج', '', 'talk')}</div>
+  const say1 = m => `<div class="msg ${m.me ? 'me' : ''}"><span class="it" lang="it" style="font-size:19px">${esc(m.it)}</span><span class="soft sm">${esc(m.ar)}</span>${btn('say', 'استمع', '', m.it)}</div>`;
+  if (!cur) return `<section class="w">${head('أحسنت، حوار كامل', 'home', 'خروج')}<div class="chat">${L.map(say1).join('')}</div></section>${foot(btn('dlg', 'أعده', '', dlg.n) + (dlg.n + 1 < LESSONS.length ? btn('lesson', 'الدرس التالي', 'go', dlg.n + 1) : btn('tab', 'العودة إلى الدروس', 'go', 'home')))}`;
+  return `<section class="w"><div class="row top"><h2 class="ttl">${D.t}</h2>${btn('tab', 'خروج', '', 'talk')}</div>
   <div class="chat">${L.slice(0, dlg.i).map(say1).join('')}</div>
-  ${cur ? `<div class="card play"><p class="soft">دورك، قل:</p><p class="ar">${esc(cur.ar)}</p>${dlg.show ? `<p class="it" lang="it">${esc(cur.it)}</p><p class="pr">${esc(cur.pr)}</p><div class="row">${hear(cur.it)}</div>` : ''}${heard(dlg.res)}
-  <div class="row">${mic ? btn('mic', dlg.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}${dlg.show ? '' : btn('show', 'ساعدني')}${dlg.show || dlg.res ? btn('turn', 'التالي', 'go') : ''}</div>${typed()}</div>`
-  : `<div class="card"><h2>أحسنت، أجريت حوارًا كاملًا</h2><div class="row">${btn('dlg', 'أعده بدون مساعدة', 'blue', dlg.n)}${dlg.n + 1 < LESSONS.length ? btn('lesson', 'الدرس التالي', 'go', dlg.n + 1) : ''}${btn('tab', 'الرئيسية', '', 'home')}</div></div>`}</section>`;
+  <div class="card"><p class="ask">دورك، قل بالإيطالية:</p><p class="ar">${esc(cur.ar)}</p>${dlg.show ? `<p class="it" lang="it">${esc(cur.it)}</p><p class="pr">${esc(cur.pr)}</p><div class="two">${hear(cur.it)}</div>` : ''}
+  ${mic ? btn('mic', dlg.res ? 'أعد المحاولة' : 'اضغط وتكلّم', 'blue') : ''}${heard(dlg.res)}</div>${typed()}</section>
+  ${foot((dlg.show ? '' : btn('show', 'أظهر الجواب')) + (dlg.show || dlg.res ? btn('turn', 'التالي', 'go') : ''))}`;
 },
 talk() {
-  return `<section class="w stack"><div><h1>حوارات</h1><p class="soft">يكلّمك إيطالي وتردّ أنت. اضغط «ساعدني» إذا نسيت.</p></div>
-  <div class="card" style="background:var(--blue);color:#fff"><h2>محادثة حرّة مع ماركو</h2><p>${ready() ? 'اختر موقفًا. ماركو يردّ على كلامك ويصحّح أخطاءك بالعربية.' : 'يردّ على كلامك ويصحّح أخطاءك بالعربية.'}</p>${ready() ? `<div class="row">${SCENES.map((s, i) => btn('chat', s[0], 'go', i)).join('')}</div>${sample ? '' : btn('unkey', 'احذف المفتاح من هذا الجهاز')}` : hosted ? '' : setup()}</div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="dlg" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.d.t}<small>${l.t}</small></span><small class="tag">ابدأ</small></button>`).join('')}</div></section>`;
+  return `<section class="w stack"><h1>حوارات</h1><p class="soft">اختر موقفًا. يكلّمك إيطالي وتردّ أنت.</p>
+  <button type="button" class="link" data-a="tab" data-v="marco"><span>محادثة حرّة مع ماركو<small>قل ما تريد، ويصحّح أخطاءك بالعربية</small></span></button>
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="dlg" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.d.t}<small>${l.t}</small></span></button>`).join('')}</div></section>`;
+},
+marco() {
+  return `<section class="w stack">${head('محادثة مع ماركو', 'talk')}${ready() ? `<p class="soft">اختر موقفًا لتبدأ.</p><div class="les">${SCENES.map((x, i) => `<button type="button" data-a="chat" data-v="${i}"><span>${x[0]}</span></button>`).join('')}</div>${sample ? '' : btn('unkey', 'احذف المفتاح من هذا الجهاز')}` : hosted ? '<p>المحادثة غير متاحة الآن.</p>' : setup()}</section>`;
 },
 chat() {
   const last = chat.m.at(-1);
-  return `<section class="w"><div class="row top"><h2>${SCENES[chat.s][0]}</h2>${btn('tab', 'خروج', '', 'talk')}</div>
+  return `<section class="w"><div class="row top"><h2>${SCENES[chat.s][0]}</h2>${btn('tab', 'خروج', '', 'marco')}</div>
   <div class="chat">${chat.m.map(m => m.me ? `<div class="msg me"><span class="it">${esc(m.it)}</span></div>` : `${m.fix ? `<p class="note">${esc(m.fix)}</p>` : ''}<div class="msg"><span class="it" lang="it" style="font-size:19px">${esc(m.it)}</span><span class="soft">${esc(m.pr)}</span><span class="sm">${esc(m.ar)}</span>${btn('say', 'استمع', '', m.it)}</div>`).join('')}${chat.wait ? '<p class="soft">ماركو يفكّر…</p>' : ''}</div>
   ${chat.err ? `<p class="note">${chat.err}</p>${btn('retry', 'أعد المحاولة', 'go')}` : ''}
   ${!chat.wait && last && !last.me ? `<h3>يمكنك أن تقول:</h3>${(last.tips || []).map(t => `<div class="ph"><div><span class="it">${esc(t.it)}</span><div class="soft sm">${esc(t.pr)} — ${esc(t.ar)}</div></div>${btn('say', 'استمع', '', t.it)}</div>`).join('')}
-  <form id="cf" class="row" style="margin-top:14px;flex-wrap:nowrap">${mic ? btn('cmic', 'تكلّم', 'blue') : ''}<input id="ci" aria-label="جوابك" placeholder="اكتب بالإيطالية أو العربية" autocomplete="off" maxlength="400" value="${esc(chat.draft || '')}"><button class="go">أرسل</button></form>` : ''}</section>`;
+  <form id="cf" class="line" style="margin-top:14px">${mic ? btn('cmic', 'تكلّم', 'blue') : ''}<input id="ci" aria-label="جوابك" placeholder="اكتب بالإيطالية أو العربية" autocomplete="off" maxlength="400" value="${esc(chat.draft || '')}"><button class="go">أرسل</button></form>` : ''}</section>`;
 },
 build() {
   const g = BUILD[V.grp], a = g.a[V.a], b = g.b[V.b], s = sentence();
-  const chips = (list, sel, act) => `<div class="chips">${list.map((x, i) => `<button type="button" data-a="${act}" data-v="${i}" aria-pressed="${i === sel}"><span class="it">${esc(x.it)}</span> <small>${x.ar}</small></button>`).join('')}</div>`;
-  return `<section class="w stack"><div><h1>ركّب جملة</h1><p class="soft">بداية واحدة + كلمات كثيرة = عشرات الجمل. هذه أسرع طريقة لتتكلم بنفسك.</p></div>
-  <div class="chips" style="margin:0">${BUILD.map((x, i) => `<button type="button" data-a="grp" data-v="${i}" aria-pressed="${i === V.grp}">${x.t}</button>`).join('')}</div>
-  <div class="card play"><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><p class="ar">${a.ar} ${b.ar}</p>${heard(V.res)}<div class="row">${hear(s)}${mic ? btn('mic', 'تكلّم', 'blue') : ''}${btn('rnd', 'جملة عشوائية', 'go')}</div>${typed()}</div>
-  <div><h3>البداية</h3>${chips(g.a, V.a, 'ba')}<h3>التكملة</h3>${chips(g.b, V.b, 'bb')}</div></section>`;
+  const sel = (id, list, on) => `<select id="${id}">${list.map((x, i) => `<option value="${i}"${i === on ? ' selected' : ''}>${esc(x.ar)}</option>`).join('')}</select>`;
+  return `<section class="w stack"><h1>الجمل</h1>${seg('build')}
+  <label>ماذا تريد أن تقول؟<select id="grp">${BUILD.map((x, i) => `<option value="${i}"${i === V.grp ? ' selected' : ''}>${x.t}</option>`).join('')}</select></label>
+  <div class="two"><label>البداية${sel('ba', g.a, V.a)}</label><label>التكملة${sel('bb', g.b, V.b)}</label></div>
+  <div class="card"><p class="ar">${a.ar} ${b.ar}</p><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><div class="two">${hear(s)}</div>${mic ? btn('mic', V.res ? 'أعد المحاولة' : 'اضغط وتكلّم', 'blue') : ''}${heard(V.res)}</div>${btn('rnd', 'جملة أخرى', 'go')}${typed()}</section>`;
 },
 book() {
-  return `<section class="w stack"><div><h1>كل الجمل</h1><p class="soft">ابحث بالعربية أو الإيطالية عندما تحتاج جملة الآن.</p></div><input id="q" type="search" aria-label="بحث" placeholder="مثال: إيجار، قطار، caffè" value="${esc(V.q)}"><div id="res">${found()}</div></section>`;
+  return `<section class="w stack"><h1>الجمل</h1>${seg('book')}<input id="q" type="search" aria-label="بحث" placeholder="ابحث: إيجار، قطار، caffè" value="${esc(V.q)}"><div id="res" class="stack">${found()}</div></section>`;
 },
 sos() {
   return `<section class="w stack"><div class="card" style="background:#c8281e;color:#fff"><h1>اتصل بـ 112</h1><p>رقم الطوارئ في إيطاليا: مجاني، للشرطة والإسعاف والإطفاء. قل أولًا أين أنت. إذا لم يُجب: 118 للإسعاف و115 للإطفاء.</p><div class="row"><a href="tel:112" style="background:#fff;color:#a01c14;padding:10px 22px;border-radius:12px;font-weight:800;text-decoration:none">112</a></div></div>
   <div>${SOS.map(line).join('')}</div></section>`;
 }};
-const line = p => `<div class="ph"><div><div>${esc(p.ar)}</div><span class="it" lang="it">${esc(p.it)}</span><div class="soft sm">${esc(p.pr)}</div></div>${btn('say', 'استمع', 'blue', p.it)}</div>`;
+const line = p => `<div class="ph"><div><div>${esc(p.ar)}</div><span class="it" lang="it">${esc(p.it)}</span><div class="soft sm">${esc(p.pr)}</div></div>${btn('say', 'استمع', '', p.it)}</div>`;
 const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
 function found() {
   const q = plain(V.q.trim());
-  const out = LESSONS.map(l => { const r = l.p.map(fill).filter(p => !q || plain([p.it, p.ar, l.t].join(' ')).includes(q)); return r.length ? `<h2 style="margin-top:22px">${l.t}</h2>${r.map(line).join('')}` : ''; }).join('');
+  const out = LESSONS.map(l => { const r = l.p.map(fill).filter(p => !q || plain([p.it, p.ar, l.t].join(' ')).includes(q)); return r.length ? `<details class="grp"${q ? ' open' : ''}><summary>${l.t}</summary>${r.map(line).join('')}</details>` : ''; }).join('');
   return out || '<p>لا توجد جملة بهذه الكلمة. جرّب كلمة أقصر أو مرادفًا.</p>';
 }
 const sentence = () => { const g = BUILD[V.grp], a = g.a[V.a].it; return `${a} ${g.b[V.b].it}${/dov'è/i.test(a) ? '?' : ''}`; };
@@ -233,7 +239,7 @@ let shown = '';
 function draw() {
   stopMic();
   app.innerHTML = views[V.tab]();
-  const t = { run: 'home', dlg: 'talk', chat: 'talk' }[V.tab] || V.tab;
+  const t = PARENT[V.tab] || V.tab; $('#nav').hidden = FOCUS.includes(V.tab);
   $('#nav').innerHTML = TABS.map(([k, l]) => `<button type="button" data-a="tab" data-v="${k}"${k === t ? ' aria-current="page"' : ''}>${l}</button>`).join('');
   if (shown !== V.tab) { scrollTo(0, 0); shown = V.tab; }
 }
@@ -256,7 +262,7 @@ function advance() {
   if (!L[dlg.i] && !S.done[LESSONS[dlg.n].id]) { S.done[LESSONS[dlg.n].id] = Date.now(); save(); }
   dlg.show = false; dlg.res = null; go('dlg');
   if (last) say(fill(last).it);
-  if (dlg.i > 1) app.querySelector('.card').scrollIntoView({ block: 'center' });
+  if (dlg.i > 1 && LESSONS[dlg.n].d.l[dlg.i]) app.querySelector('.card').scrollIntoView({ block: 'center' });
 }
 
 /* ---------- المحادثة الحرّة ---------- */
@@ -275,12 +281,11 @@ async function groq(prompt) {
 const VOICE = () => `أنت ماركو، إيطالي لطيف يساعدني على التحدث بالإيطالية. أنا مبتدئ تمامًا، ولغتي العربية، وأعيش في إيطاليا.
 تكلّم معي بالإيطالية ببطء، بجملة أو جملتين قصيرتين جدًا (مستوى A1)، واختم دائمًا بسؤال بسيط. إذا أخطأت فصحّح لي باختصار بالعربية ثم أكمل الحوار. إذا تكلمت بالعربية فعلّمني كيف أقولها بالإيطالية واطلب مني تكرارها.
 مثّل هذا الموقف: ${SCENES[V.scene || 0][0]}. ابدأ الآن.`;
-const setup = () => `<details class="set"><summary>شغّل ماركو هنا مجانًا بمفتاح Groq</summary>
-  <p>1. أنشئ حسابًا مجانيًا في <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a><br>2. اضغط Create API Key وانسخ المفتاح<br>3. الصقه هنا</p>
-  <form id="kf" class="row" style="flex-wrap:nowrap"><input id="key" type="password" dir="ltr" autocomplete="off" aria-label="مفتاح Groq" placeholder="gsk_..."><button class="go">احفظ</button></form>
-  <p class="sm">يبقى المفتاح على هذا الجهاز فقط. يُرسل كلامك إلى Groq، فلا تكتب معلومات خاصة، ولا تعطِ المفتاح لأحد.</p></details>
-  <div class="stack" style="gap:10px"><h3>أو تحدّث بالصوت بدون مفتاح</h3><p>اختر موقفًا، انسخ التعليمات، والصقها في تطبيق ChatGPT أو Gemini المجاني، ثم شغّل المحادثة الصوتية.</p>
-  <select id="scene" aria-label="الموقف">${SCENES.map((x, i) => `<option value="${i}"${i == (V.scene || 0) ? ' selected' : ''}>${x[0]}</option>`).join('')}</select>${btn('copy', 'انسخ التعليمات', 'go')}<textarea id="vp" readonly hidden rows="6"></textarea></div>`;
+const setup = () => `<p class="soft">اختر إحدى الطريقتين، وكلتاهما مجانية.</p>
+  <details class="grp"><summary>بالصوت، في ChatGPT أو Gemini</summary><div class="stack in"><label>1. اختر الموقف<select id="scene">${SCENES.map((x, i) => `<option value="${i}"${i == (V.scene || 0) ? ' selected' : ''}>${x[0]}</option>`).join('')}</select></label>${btn('copy', '2. انسخ التعليمات', 'go')}<textarea id="vp" readonly hidden rows="6"></textarea><p>3. الصقها في التطبيق وشغّل المحادثة الصوتية.</p></div></details>
+  <details class="grp"><summary>هنا في الموقع، بمفتاح Groq</summary><div class="stack in"><p>1. أنشئ حسابًا مجانيًا في <a href="https://console.groq.com/keys" target="_blank" rel="noopener">console.groq.com/keys</a></p><p>2. اضغط Create API Key وانسخ المفتاح.</p>
+  <form id="kf" class="line"><input id="key" type="password" dir="ltr" autocomplete="off" aria-label="مفتاح Groq" placeholder="gsk_..."><button class="go">احفظ</button></form>
+  <p class="soft sm">يبقى المفتاح على هذا الجهاز فقط. يُرسل كلامك إلى Groq، فلا تكتب معلومات خاصة، ولا تعطِ المفتاح لأحد.</p></div></details>`;
 const SCENES = [['تعارف', 'a friendly neighbour meeting the learner for the first time'], ['في البار', 'a barista taking the order'], ['البحث عن غرفة', 'a landlord answering about a room to rent'], ['مقابلة عمل', 'a restaurant owner interviewing the learner for a job'], ['عند الطبيب', 'a doctor asking what is wrong'], ['في المكتب', 'a clerk at an Italian public office helping with documents']];
 async function ask() {
   const c = chat; c.wait = true; c.err = ''; draw();
@@ -321,7 +326,6 @@ const act = {
   diag: () => { V.diag = true; draw(); },
   chat: v => { chat = { s: +v, m: [] }; go('chat'); ask(); }, retry: ask,
   cmic: (v, el) => listen(el, a => { const i = $('#ci'); i.value = chat.draft = a[0]; i.focus(); }),
-  grp: v => { V.grp = +v; V.a = V.b = 0; V.res = null; draw(); }, ba: v => { V.a = +v; V.res = null; draw(); say(sentence()); }, bb: v => { V.b = +v; V.res = null; draw(); say(sentence()); },
   unkey: () => { key = ''; try { localStorage.removeItem(GK); } catch {} draw(); toast('حُذف المفتاح'); },
   copy: async () => { try { await navigator.clipboard.writeText(VOICE()); toast('نُسخت. الصقها في ChatGPT أو Gemini.'); } catch { const t = $('#vp'); t.hidden = false; t.value = VOICE(); t.select(); toast('انسخ النص الظاهر يدويًا.'); } },
   rnd: () => { const g = BUILD[V.grp]; V.a = Math.random() * g.a.length | 0; V.b = Math.random() * g.b.length | 0; V.res = null; draw(); say(sentence()); }
@@ -333,10 +337,15 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
 document.addEventListener('input', e => { if (e.target.id === 'q') { V.q = e.target.value; $('#res').innerHTML = found(); } if (e.target.id === 'ci') chat.draft = e.target.value; });
 document.addEventListener('change', e => {
   const { id, value } = e.target;
+  if (id === 'grp' || id === 'ba' || id === 'bb') {
+    if (id === 'grp') { V.grp = +value; V.a = V.b = 0; } else V[id[1]] = +value;
+    V.res = null; draw(); return say(sentence());
+  }
   if (id === 'scene') { V.scene = +value; return; }
   if (id === 'name') S.set.name = value.trim(); else if (id === 'country') S.set.country = +value; else if (id === 'rate') S.set.rate = +value; else return;
   S.set.ts = Date.now(); save(); toast('حُفظ');
 });
+document.addEventListener('toggle', e => { if (e.target.className === 'typ') V.typ = e.target.open; }, true);
 
 /* ---------- التشغيل ---------- */
 const hot = window.claude?.hot;
@@ -346,7 +355,7 @@ const boot = d => {
   draw();
 };
 if (hot?.ready) hot.ready(boot); else boot(hot?.data);
-const idle = () => { if (['home', 'talk'].includes(V.tab) && !/INPUT|SELECT/.test(document.activeElement?.tagName)) draw(); };
+const idle = () => { if (['home', 'talk', 'marco'].includes(V.tab) && !/INPUT|SELECT/.test(document.activeElement?.tagName)) draw(); };
 if (window.claude?.use) {
   claude.use('tts').then(t => tts = t).catch(() => {});
   claude.use('sample').then(s => { sample = s; idle(); }).catch(() => {});
