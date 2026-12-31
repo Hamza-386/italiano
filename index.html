@@ -59,11 +59,37 @@ nav [aria-current]{border-color:var(--lemon);background:var(--panel)}
 .set p{margin-block:10px}textarea{width:100%;font:inherit;border-radius:12px;padding:12px}.card select,.card input{color:var(--ink)}
 #toast{position:fixed;inset:auto 16px 84px;margin:auto;max-width:460px;background:#10204f;color:#fff;border:1px solid #fff5;border-radius:12px;padding:12px 16px;z-index:9;text-align:center}
 #toast[hidden]{display:none}
-@media(max-width:520px){.wall{gap:3px;padding:4px}}
+
+/* الشكل */
+button{transition:transform .12s,filter .12s}button:active{transform:scale(.97)}@media(hover:hover){button:hover{filter:brightness(1.07)}}
+@media(prefers-reduced-motion:reduce){button{transition:none}button:active{transform:none}}
+[data-a=say].blue::before,.msg [data-a=say]::before,.ph [data-a=say]::before,[data-a=mic]::before,[data-a=cmic]::before,[data-a=test]::before,nav button::before{content:"";display:inline-block;width:1.25em;height:1.25em;background:currentColor;-webkit-mask:var(--i) center/contain no-repeat;mask:var(--i) center/contain no-repeat;vertical-align:-.26em;margin-inline-end:.45em}
+[data-a=say]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 9v6h4l5 4V5L8 9z' fill='%23000'/%3E%3Cpath d='M17 9a4 4 0 010 6M19.5 6.5a8 8 0 010 11'/%3E%3C/svg%3E")}[data-a=mic],[data-a=cmic],[data-a=test]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='3' width='6' height='11' rx='3' fill='%23000'/%3E%3Cpath d='M5.5 11a6.5 6.5 0 0013 0M12 17.5V21'/%3E%3C/svg%3E")}
+nav button::before{display:block;width:25px;height:25px;margin:0 auto 3px}
+nav [data-v=home]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='4' y='4' width='7' height='7'/%3E%3Crect x='13' y='4' width='7' height='7'/%3E%3Crect x='4' y='13' width='7' height='7'/%3E%3Crect x='13' y='13' width='7' height='7'/%3E%3C/svg%3E")}nav [data-v=build]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='8' width='8' height='8' rx='2'/%3E%3Crect x='13' y='8' width='8' height='8' rx='2'/%3E%3Cpath d='M11 12h2'/%3E%3C/svg%3E")}nav [data-v=talk]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 5h16v11H11l-4 4v-4H4z'/%3E%3C/svg%3E")}nav [data-v=book]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3zM9 9h6M9 13h6'/%3E%3C/svg%3E")}nav [data-v=sos]{--i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 7.5v9M7.5 12h9'/%3E%3C/svg%3E")}
+nav{box-shadow:0 -6px 24px #0a184014}nav button{padding:8px 2px 9px;font-size:13px;line-height:1.4;color:var(--soft);white-space:nowrap}nav [aria-current]{background:none;color:var(--ink)}
+.hero{border-bottom:20px solid transparent;border-image:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'%3E%3Crect width='40' height='20' fill='%23fff'/%3E%3Ccircle cx='0' cy='10' r='9' fill='%231b3fa8'/%3E%3Ccircle cx='40' cy='10' r='9' fill='%231b3fa8'/%3E%3Ccircle cx='0' cy='10' r='4' fill='%23ffd426'/%3E%3Ccircle cx='40' cy='10' r='4' fill='%23ffd426'/%3E%3Cpath d='M20 1l8 9-8 9-8-9z' fill='%232f8f5b'/%3E%3Ccircle cx='20' cy='10' r='3.4' fill='%23ffd426'/%3E%3C/svg%3E") bottom/40px 20px repeat-x border-box,var(--blue)}
+.hero .go{min-height:54px;font-size:18px;padding-inline:26px}
+.wall{gap:3px;padding:3px;background:#0f2a7c;border-radius:8px}
+.les{gap:10px}.les button{grid-template-columns:52px 1fr auto;border:0;background:var(--panel);border-radius:14px;padding:10px 12px}
+.th{display:block;font-style:normal;width:52px;height:52px;border-radius:8px;overflow:hidden}.th svg{display:block}
+.les .tag{background:var(--bg);border-radius:99px;padding:3px 12px;font-size:13px;white-space:nowrap}.les .done .tag{background:var(--ok);color:var(--bg);font-weight:600}
+.cnt{display:block;font-weight:400;font-size:14px}
+.bar{height:12px}.bar i{border-radius:9px;transition:width .3s}
+.play{position:relative;overflow:hidden;padding-top:46px;gap:14px}
+.play::before{content:"";position:absolute;inset:0 0 auto;height:22px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 20'%3E%3Crect width='40' height='20' fill='%23fff'/%3E%3Ccircle cx='0' cy='10' r='9' fill='%231b3fa8'/%3E%3Ccircle cx='40' cy='10' r='9' fill='%231b3fa8'/%3E%3Ccircle cx='0' cy='10' r='4' fill='%23ffd426'/%3E%3Ccircle cx='40' cy='10' r='4' fill='%23ffd426'/%3E%3Cpath d='M20 1l8 9-8 9-8-9z' fill='%232f8f5b'/%3E%3Ccircle cx='20' cy='10' r='3.4' fill='%23ffd426'/%3E%3C/svg%3E") center/44px 22px repeat-x}
+.play .row{width:100%}.play .row button{flex:1 1 auto;min-height:52px}
+.play [data-a=mic]{flex:1 1 100%!important;min-height:66px!important;font-size:19px;border-radius:16px}
+.play .on{animation:pulse 1.2s infinite}@keyframes pulse{50%{box-shadow:0 0 0 9px #c8281e3d}}@media(prefers-reduced-motion:reduce){.play .on{animation:none}}
+.play form{border-top:1px solid var(--line);padding-top:16px;margin-top:4px}.play form button{flex:none!important}
+.msg{border-start-end-radius:4px}.msg.me{border-radius:16px;border-start-start-radius:4px}
+.ph{background:var(--panel);border:0;border-radius:14px;padding:12px 14px;margin-top:10px}
+.ph button{padding-inline:14px}
+.chips button{border-radius:99px;padding-inline:16px}
 </style></head><body>
 <main id="app"></main>
 <nav id="nav" aria-label="الأقسام"></nav>
 <div id="toast" role="status" hidden></div>
-<script src="data.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="data.js?v=4"></script>
+<script src="app.js?v=4"></script>
 </body></html>

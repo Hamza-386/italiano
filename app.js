@@ -154,7 +154,7 @@ home() {
   <div class="row">${cur ? btn('lesson', `ابدأ: ${cur.t}`, 'go', n) : ''}${d ? btn('review', `راجع ${d} جملة`, cur ? '' : 'go') : ''}</div>
   <p class="sm">${k ? `${k} جملة تقولها من الذاكرة` : 'لم تحفظ جملًا بعد'}${st ? `، وأيام متتالية: ${st}` : ''}</p></div></section>
   <section class="w stack"><div><h2>خطة أسبوعين</h2><p class="soft">درس جديد كل يوم مع المراجعة، ثم استعمل جملة واحدة منه مع شخص حقيقي في نفس اليوم.</p></div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}"><b>${i + 1}</b><span>${l.t}<small>${l.s}</small></span><small>${S.done[l.id] ? 'منجز' : '10 جمل'}</small></button>`).join('')}</div>
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${S.done[l.id] ? 'done' : ''}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span><small class="tag">${S.done[l.id] ? 'منجز' : '10 جمل'}</small></button>`).join('')}</div>
   <div><h2>لتكون الجمل عنك</h2><div class="row" style="margin-top:10px"><label>اسمك بحروف لاتينية<input id="name" dir="ltr" maxlength="30" autocomplete="given-name" placeholder="Karim" value="${esc(S.set.name)}"></label>
   <label>بلدك<select id="country">${COUNTRIES.map((c, i) => `<option value="${i}"${i == S.set.country ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></label>
   <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></div>
@@ -168,9 +168,9 @@ run() {
   const st = run.q[run.i];
   if (!st) return `<section class="w stack"><div class="card"><h2>${run.l ? 'أنهيت الجمل' : 'انتهت المراجعة'}</h2><p>${run.l ? 'الآن استعملها في حوار قصير، وبه يكتمل الدرس.' : 'ستعود كل جملة في الوقت المناسب قبل أن تنساها.'}</p><div class="row">${run.l ? btn('dlg', 'ابدأ الحوار', 'go', LESSONS.indexOf(run.l)) : ''}${btn('tab', 'الرئيسية', '', 'home')}</div></div></section>`;
   const p = card(st.id), learn = st.k === 'learn', show = learn || run.show;
-  return `<section class="w stack"><div class="row top"><h3>${run.l ? run.l.t : 'مراجعة'}</h3>${btn('tab', 'خروج', '', 'home')}</div>
+  return `<section class="w stack"><div class="row top"><h3>${run.l ? run.l.t : 'مراجعة'}<small class="soft cnt">${run.i + 1} من ${run.q.length}</small></h3>${btn('tab', 'خروج', '', 'home')}</div>
   <div class="bar" role="progressbar" aria-valuenow="${run.i}" aria-valuemax="${run.q.length}" aria-label="التقدّم"><i style="width:${run.i / run.q.length * 100}%"></i></div>
-  <div class="card"><p class="soft">${learn ? 'اسمع ثم ردّد بصوت عالٍ' : 'قلها بالإيطالية من الذاكرة'}</p>
+  <div class="card play"><p class="soft">${learn ? 'اسمع ثم ردّد بصوت عالٍ' : 'قلها بالإيطالية من الذاكرة'}</p>
   ${show ? `<p class="it" lang="it">${esc(p.it)}</p><p class="pr">${esc(p.pr)}</p>` : ''}<p class="ar">${esc(p.ar)}</p>${show && p.note ? `<p class="note">${p.note}</p>` : ''}
   ${heard(run.res)}
   ${show ? `<div class="row">${hear(p.it)}</div>` : ''}
@@ -182,14 +182,14 @@ dlg() {
   const say1 = (m, last) => `<div class="msg ${m.me ? 'me' : ''}"><span class="it" lang="it" style="font-size:19px">${esc(m.it)}</span><span class="soft sm">${esc(m.ar)}</span>${btn('say', 'استمع', '', m.it)}</div>`;
   return `<section class="w"><div class="row top"><h2>${D.t}</h2>${btn('tab', 'خروج', '', 'talk')}</div>
   <div class="chat">${L.slice(0, dlg.i).map(say1).join('')}</div>
-  ${cur ? `<div class="card"><p class="soft">دورك، قل:</p><p class="ar">${esc(cur.ar)}</p>${dlg.show ? `<p class="it" lang="it">${esc(cur.it)}</p><p class="pr">${esc(cur.pr)}</p><div class="row">${hear(cur.it)}</div>` : ''}${heard(dlg.res)}
+  ${cur ? `<div class="card play"><p class="soft">دورك، قل:</p><p class="ar">${esc(cur.ar)}</p>${dlg.show ? `<p class="it" lang="it">${esc(cur.it)}</p><p class="pr">${esc(cur.pr)}</p><div class="row">${hear(cur.it)}</div>` : ''}${heard(dlg.res)}
   <div class="row">${mic ? btn('mic', dlg.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}${dlg.show ? '' : btn('show', 'ساعدني')}${dlg.show || dlg.res ? btn('turn', 'التالي', 'go') : ''}</div>${typed()}</div>`
   : `<div class="card"><h2>أحسنت، أجريت حوارًا كاملًا</h2><div class="row">${btn('dlg', 'أعده بدون مساعدة', 'blue', dlg.n)}${dlg.n + 1 < LESSONS.length ? btn('lesson', 'الدرس التالي', 'go', dlg.n + 1) : ''}${btn('tab', 'الرئيسية', '', 'home')}</div></div>`}</section>`;
 },
 talk() {
   return `<section class="w stack"><div><h1>حوارات</h1><p class="soft">يكلّمك إيطالي وتردّ أنت. اضغط «ساعدني» إذا نسيت.</p></div>
   <div class="card" style="background:var(--blue);color:#fff"><h2>محادثة حرّة مع ماركو</h2><p>${ready() ? 'اختر موقفًا. ماركو يردّ على كلامك ويصحّح أخطاءك بالعربية.' : 'يردّ على كلامك ويصحّح أخطاءك بالعربية.'}</p>${ready() ? `<div class="row">${SCENES.map((s, i) => btn('chat', s[0], 'go', i)).join('')}</div>${sample ? '' : btn('unkey', 'احذف المفتاح من هذا الجهاز')}` : hosted ? '' : setup()}</div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="dlg" data-v="${i}"><b>${i + 1}</b><span>${l.d.t}<small>${l.t}</small></span><small>ابدأ</small></button>`).join('')}</div></section>`;
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="dlg" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.d.t}<small>${l.t}</small></span><small class="tag">ابدأ</small></button>`).join('')}</div></section>`;
 },
 chat() {
   const last = chat.m.at(-1);
@@ -204,7 +204,7 @@ build() {
   const chips = (list, sel, act) => `<div class="chips">${list.map((x, i) => `<button type="button" data-a="${act}" data-v="${i}" aria-pressed="${i === sel}"><span class="it">${esc(x.it)}</span> <small>${x.ar}</small></button>`).join('')}</div>`;
   return `<section class="w stack"><div><h1>ركّب جملة</h1><p class="soft">بداية واحدة + كلمات كثيرة = عشرات الجمل. هذه أسرع طريقة لتتكلم بنفسك.</p></div>
   <div class="chips" style="margin:0">${BUILD.map((x, i) => `<button type="button" data-a="grp" data-v="${i}" aria-pressed="${i === V.grp}">${x.t}</button>`).join('')}</div>
-  <div class="card"><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><p class="ar">${a.ar} ${b.ar}</p>${heard(V.res)}<div class="row">${hear(s)}${mic ? btn('mic', 'تكلّم', 'blue') : ''}${btn('rnd', 'جملة عشوائية', 'go')}</div>${typed()}</div>
+  <div class="card play"><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><p class="ar">${a.ar} ${b.ar}</p>${heard(V.res)}<div class="row">${hear(s)}${mic ? btn('mic', 'تكلّم', 'blue') : ''}${btn('rnd', 'جملة عشوائية', 'go')}</div>${typed()}</div>
   <div><h3>البداية</h3>${chips(g.a, V.a, 'ba')}<h3>التكملة</h3>${chips(g.b, V.b, 'bb')}</div></section>`;
 },
 book() {
