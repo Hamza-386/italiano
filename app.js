@@ -51,9 +51,10 @@ function streak() {
 }
 
 /* ---------- الصوت ---------- */
-let voice = null, tts = null, warned = false;
+let voice = null, tts = null, warned = false, utter = null;
+const diag = { sound: 'لم يُجرَّب', mic: 'لم يُجرَّب' };
 const synth = window.speechSynthesis;
-const pick = () => { const v = (synth?.getVoices() || []).filter(x => /^it\b/i.test(x.lang)); voice = v.find(x => /natural|google/i.test(x.name)) || v[0] || null; };
+const pick = () => { const v = (synth?.getVoices() || []).filter(x => /^it([-_]|$)/i.test(x.lang)); voice = v.find(x => /natural|google/i.test(x.name)) || v[0] || null; };
 pick(); synth?.addEventListener?.('voiceschanged', pick);
 function say(text, slow) {
   stopMic();
@@ -62,29 +63,47 @@ function say(text, slow) {
   if (!voice && tts) { tts.speak(text, { language: 'it', rate: Math.max(0.7, rate) }).catch(e => { if (!['stopped', 'replaced', 'aborted'].includes(e?.code)) toast('تعذّر تشغيل الصوت الآن. جرّب مرة أخرى.'); }); return; }
   if (!synth) return toast('هذا المتصفح لا يدعم النطق. استخدم Chrome.');
   if (!voice && !warned) { warned = true; toast('لا يوجد صوت إيطالي على هذا الجهاز. جرّب متصفح Chrome، أو أضف اللغة الإيطالية من إعدادات الجهاز.'); }
-  synth.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = 'it-IT'; if (voice) u.voice = voice; u.rate = rate; synth.speak(u);
+  // Safari: إلغاء ثم نطق في اللحظة نفسها قد يُسقط الجملة، والمتغيّر يجب أن يبقى محفوظًا حتى تنتهي
+  const u = utter = new SpeechSynthesisUtterance(text);
+  u.lang = 'it-IT'; if (voice) u.voice = voice; u.rate = rate;
+  let begun = false;
+  u.onstart = () => { begun = true; diag.sound = 'يعمل'; };
+  u.onerror = e => { if (utter !== u || /cancel|interrupt/.test(e.error)) return; begun = true; diag.sound = 'خطأ: ' + e.error; toast('تعذّر تشغيل الصوت. اضغط «استمع» مرة أخرى.'); };
+  const start = () => { if (utter !== u) return; synth.resume(); synth.speak(u); setTimeout(() => { if (utter === u && !begun && !synth.speaking) { diag.sound = 'لم يبدأ النطق'; toast('لم يبدأ الصوت. أغلق الصفحة وافتحها من جديد في Safari.'); } }, 3000); };
+  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(start, 80); } else start();
 }
+function quiet() { utter = null; if (synth?.speaking || synth?.pending) synth.cancel(); tts?.stop?.(); }
 
 /* ---------- الميكروفون ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let mic = !!SR, rec = null;
+const mic = !!SR; let rec = null;
 function stopMic() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } document.querySelectorAll('.on').forEach(b => { b.classList.remove('on'); b.textContent = b.dataset.t; }); }
+const MICERR = {
+  'not-allowed': 'لم يُسمح بالميكروفون. اسمح به لهذا الموقع من إعدادات Safari، أو استعمل خانة الكتابة.',
+  'service-not-allowed': 'خدمة الكلام متوقفة. فعّل الإملاء: الإعدادات ← عام ← لوحة المفاتيح ← تمكين الإملاء. أو استعمل خانة الكتابة.',
+  'audio-capture': 'لم أصل إلى الميكروفون. أغلق أي تطبيق يستعمله وأعد المحاولة.',
+  'no-speech': 'لم أسمع شيئًا. اقترب من الميكروفون وأعد المحاولة.',
+  network: 'التعرّف على الصوت يحتاج إلى الإنترنت.'
+};
 function listen(btn, cb) {
   if (rec) { try { rec.stop(); } catch {} return; }
-  synth?.cancel(); tts?.stop?.();
-  const r = rec = new SR(); let got = null;
-  r.lang = 'it-IT'; r.maxAlternatives = 5; r.interimResults = false;
+  quiet();
+  const r = rec = new SR(); let got = null, failed = false, begun = false, t = 0;
+  // Safari على iPhone قد لا يرسل نتيجة نهائية: نأخذ النتائج المؤقتة ونوقف بعد الصمت
+  r.lang = 'it-IT'; r.maxAlternatives = 5; r.interimResults = true; r.continuous = false;
   btn.dataset.t = btn.textContent; btn.textContent = 'أسمعك… تكلّم'; btn.classList.add('on');
-  r.onresult = e => { got = [...e.results[0]].map(a => a.transcript); };
-  r.onerror = e => {
-    if (rec !== r) return;
-    if (['not-allowed', 'service-not-allowed', 'audio-capture'].includes(e.error)) { mic = false; toast('الميكروفون غير متاح هنا. قلها بصوت عالٍ ثم قيّم نفسك، أو افتح التطبيق في Safari على iPhone وفي Chrome على غيره.'); rec = null; draw(); }
-    else if (e.error === 'no-speech') toast('لم أسمع شيئًا. اقترب من الميكروفون وأعد المحاولة.');
-    else if (e.error === 'network') toast('التعرّف على الصوت يحتاج إلى الإنترنت.');
+  const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام'; toast(MICERR['no-speech']); } };
+  const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; try { r.stop(); } catch {} setTimeout(finish, 1200); }, ms); };
+  r.onstart = () => { begun = true; halt(10000); };
+  r.onresult = e => {
+    const parts = [...e.results];
+    got = parts.length === 1 ? [...parts[0]].map(a => a.transcript) : [parts.map(x => x[0].transcript).join(' ')];
+    got = got.filter(x => x.trim()); if (!got.length) got = null; else halt(1600);
   };
-  r.onend = () => { if (rec !== r) return; stopMic(); if (got) cb(got); };
-  try { r.start(); } catch { stopMic(); }
+  r.onerror = e => { if (rec !== r || e.error === 'aborted') return; failed = true; diag.mic = 'خطأ: ' + e.error; toast(MICERR[e.error] || 'توقّف الميكروفون. أعد المحاولة أو استعمل خانة الكتابة.'); setTimeout(finish, 400); };
+  r.onend = finish;
+  try { r.start(); } catch (e) { failed = true; diag.mic = 'خطأ: ' + e.name; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة.'); return; }
+  t = setTimeout(() => { if (rec === r && !begun) { failed = true; diag.mic = 'لم يبدأ'; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة تحت الجملة.'); } }, 15000);
 }
 const NUM = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 10: 'dieci', 11: 'undici', 12: 'dodici', 13: 'tredici', 15: 'quindici', 20: 'venti', 30: 'trenta', 40: 'quaranta', 50: 'cinquanta', 60: 'sessanta', 70: 'settanta', 80: 'ottanta', 90: 'novanta', 100: 'cento' };
 const words = s => s.toLowerCase().replace(/€/g, ' euro ')
@@ -106,6 +125,9 @@ let V = { tab: 'home', q: '', grp: 0, a: 0, b: 0 };   // ما يظهر على ا
 let run = null, dlg = null, chat = null, sample = null, tt = 0;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 5000); };
 const btn = (act, label, cls = '', arg = '') => `<button type="button" data-a="${act}" data-v="${esc(arg)}" class="${cls}">${label}</button>`;
+const typed = () => `<form id="tf" class="row" style="flex-wrap:nowrap;width:100%"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="قلها بميكروفون لوحة المفاتيح أو اكتبها" placeholder="Scrivi o detta..."><button>صحّح</button></form><p class="soft sm">الميكروفون لا يعمل؟ اضغط على الخانة، اختر لوحة المفاتيح الإيطالية، ثم رمز الميكروفون فيها.</p>`;
+const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
+const notSafari = ios && (navigator.standalone || /CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp|Line|Telegram/i.test(ua) || !/Safari/.test(ua));
 const hear = t => btn('say', 'استمع', 'blue', t) + btn('slow', 'ببطء', '', t);
 const TABS = [['home', 'الدروس'], ['build', 'ركّب جملة'], ['talk', 'حوارات'], ['book', 'كل الجمل'], ['sos', 'طوارئ']];
 
@@ -125,6 +147,7 @@ home() {
   return `<section class="hero"><div class="w"><h1>تكلّم إيطالي من اليوم الأول</h1>
   <p>اسمع، ردّد، ثم قلها من الذاكرة. كل درس تنهيه يلوّن بلاطة في الجدار.</p>
   <div class="wall">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}" class="${i === n ? 'next' : ''}" aria-label="الدرس ${i + 1}: ${l.t}${S.done[l.id] ? ' (منجز)' : ''}">${tile(i, S.done[l.id])}</button>`).join('')}</div>
+  ${notSafari ? '<p class="note">افتح هذا الرابط في تطبيق Safari نفسه. الميكروفون قد لا يعمل في المتصفحات الأخرى أو من أيقونة الشاشة الرئيسية.</p>' : ''}
   <div class="row">${cur ? btn('lesson', `ابدأ: ${cur.t}`, 'go', n) : ''}${d ? btn('review', `راجع ${d} جملة`, cur ? '' : 'go') : ''}</div>
   <p class="sm">${k ? `${k} جملة تقولها من الذاكرة` : 'لم تحفظ جملًا بعد'}${st ? `، وأيام متتالية: ${st}` : ''}</p></div></section>
   <section class="w stack"><div><h2>خطة أسبوعين</h2><p class="soft">درس جديد كل يوم مع المراجعة، ثم استعمل جملة واحدة منه مع شخص حقيقي في نفس اليوم.</p></div>
@@ -132,6 +155,9 @@ home() {
   <div><h2>لتكون الجمل عنك</h2><div class="row" style="margin-top:10px"><label>اسمك بحروف لاتينية<input id="name" dir="ltr" maxlength="30" autocomplete="given-name" placeholder="Karim" value="${esc(S.set.name)}"></label>
   <label>بلدك<select id="country">${COUNTRIES.map((c, i) => `<option value="${i}"${i == S.set.country ? ' selected' : ''}>${c[0]}</option>`).join('')}</select></label>
   <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div></div>
+  <div class="card"><h2>افحص الصوت والميكروفون</h2><div class="row">${btn('say', 'جرّب الصوت', 'blue', 'Ciao, come stai?')}${mic ? btn('test', 'جرّب الميكروفون', 'blue') : ''}${btn('diag', 'أظهر النتيجة')}</div>
+  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br><bdi dir="ltr">${esc(ua)}</bdi></p>` : ''}
+  ${ios ? '<p class="sm">لا تسمع شيئًا؟ أوقف الوضع الصامت في الهاتف وارفع الصوت أثناء تشغيل الجملة.</p>' : ''}</div>
   <div><h2>كيف تُقرأ الحروف</h2><p class="soft">الإيطالية تُنطق كما تُكتب تقريبًا. هذه هي الاستثناءات؛ اضغط لتسمع.</p>
   <div class="snd" style="margin-top:10px">${SOUNDS.map(s => `<button type="button" data-a="say" data-v="${s[2]}"><span><bdi>${s[0]}</bdi> = ${s[1]}</span><span class="it" style="justify-self:start">${s[2]}</span><small>${s[3]} — ${s[4]}</small></button>`).join('')}</div></div></section>`;
 },
@@ -146,7 +172,7 @@ run() {
   ${heard(run.res)}
   ${show ? `<div class="row">${hear(p.it)}</div>` : ''}
   <div class="row">${mic ? btn('mic', run.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}
-  ${learn ? btn('next', 'التالي', 'go') : show ? (run.res?.score >= .7 ? btn('ok', 'التالي', 'go') : btn('ok', 'عرفتها', 'go') + btn('no', 'لم أعرفها')) : btn('show', 'أظهر الجواب', mic ? '' : 'go')}</div></div></section>`;
+  ${learn ? btn('next', 'التالي', 'go') : show ? (run.res?.score >= .7 ? btn('ok', 'التالي', 'go') : btn('ok', 'عرفتها', 'go') + btn('no', 'لم أعرفها')) : btn('show', 'أظهر الجواب', mic ? '' : 'go')}</div>${typed()}</div></section>`;
 },
 dlg() {
   const D = LESSONS[dlg.n].d, L = D.l.map(fill), cur = L[dlg.i];
@@ -154,7 +180,7 @@ dlg() {
   return `<section class="w"><div class="row top"><h2>${D.t}</h2>${btn('tab', 'خروج', '', 'talk')}</div>
   <div class="chat">${L.slice(0, dlg.i).map(say1).join('')}</div>
   ${cur ? `<div class="card"><p class="soft">دورك، قل:</p><p class="ar">${esc(cur.ar)}</p>${dlg.show ? `<p class="it" lang="it">${esc(cur.it)}</p><p class="pr">${esc(cur.pr)}</p><div class="row">${hear(cur.it)}</div>` : ''}${heard(dlg.res)}
-  <div class="row">${mic ? btn('mic', dlg.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}${dlg.show ? '' : btn('show', 'ساعدني')}${dlg.show || dlg.res ? btn('turn', 'التالي', 'go') : ''}</div></div>`
+  <div class="row">${mic ? btn('mic', dlg.res ? 'أعد المحاولة' : 'تكلّم', 'blue') : ''}${dlg.show ? '' : btn('show', 'ساعدني')}${dlg.show || dlg.res ? btn('turn', 'التالي', 'go') : ''}</div>${typed()}</div>`
   : `<div class="card"><h2>أحسنت، أجريت حوارًا كاملًا</h2><div class="row">${btn('dlg', 'أعده بدون مساعدة', 'blue', dlg.n)}${dlg.n + 1 < LESSONS.length ? btn('lesson', 'الدرس التالي', 'go', dlg.n + 1) : ''}${btn('tab', 'الرئيسية', '', 'home')}</div></div>`}</section>`;
 },
 talk() {
@@ -175,7 +201,7 @@ build() {
   const chips = (list, sel, act) => `<div class="chips">${list.map((x, i) => `<button type="button" data-a="${act}" data-v="${i}" aria-pressed="${i === sel}"><span class="it">${esc(x.it)}</span> <small>${x.ar}</small></button>`).join('')}</div>`;
   return `<section class="w stack"><div><h1>ركّب جملة</h1><p class="soft">بداية واحدة + كلمات كثيرة = عشرات الجمل. هذه أسرع طريقة لتتكلم بنفسك.</p></div>
   <div class="chips" style="margin:0">${BUILD.map((x, i) => `<button type="button" data-a="grp" data-v="${i}" aria-pressed="${i === V.grp}">${x.t}</button>`).join('')}</div>
-  <div class="card"><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><p class="ar">${a.ar} ${b.ar}</p>${heard(V.res)}<div class="row">${hear(s)}${mic ? btn('mic', 'تكلّم', 'blue') : ''}${btn('rnd', 'جملة عشوائية', 'go')}</div></div>
+  <div class="card"><p class="it" lang="it">${esc(s)}</p><p class="pr">${a.pr} ${b.pr}</p><p class="ar">${a.ar} ${b.ar}</p>${heard(V.res)}<div class="row">${hear(s)}${mic ? btn('mic', 'تكلّم', 'blue') : ''}${btn('rnd', 'جملة عشوائية', 'go')}</div>${typed()}</div>
   <div><h3>البداية</h3>${chips(g.a, V.a, 'ba')}<h3>التكملة</h3>${chips(g.b, V.b, 'bb')}</div></section>`;
 },
 book() {
@@ -267,18 +293,23 @@ ${c.m.slice(-14).map(m => (m.me ? 'LEARNER: ' : 'MARCO: ') + m.it).join('\n') ||
 }
 function send(t) { t = t.trim(); if (!t || chat.wait) return; chat.m.push({ me: true, it: t }); chat.draft = ''; ask(); }
 
+/* ---------- التصحيح: من الميكروفون أو من خانة الكتابة ---------- */
+function check(alts) {
+  const tab = V.tab, t = tab === 'build' ? sentence() : tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it;
+  const r = best(t, alts), o = tab === 'build' ? V : tab === 'dlg' ? dlg : run;
+  o.res = r; if (r.score >= .7) o.show = true; draw();
+}
 /* ---------- الأحداث ---------- */
 const act = {
-  tab: v => { synth?.cancel(); tts?.stop?.(); go(v); }, say: v => say(v), slow: v => say(v, true),
+  tab: v => { quiet(); go(v); }, say: v => say(v), slow: v => say(v, true),
   lesson: v => startLesson(+v), review: () => { run = { l: null, i: 0, q: due().slice(0, 25).map(id => ({ k: 'recall', id })) }; go('run'); },
   next: step, show: () => { const o = V.tab === 'dlg' ? dlg : run; o.show = true; draw(); say(V.tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it); },
   ok: () => { const s = run.q[run.i]; if (!s.again) grade(s.id, true); step(); },
   no: () => { const s = run.q[run.i]; grade(s.id, false); run.q.push({ ...s, again: true }); step(); },
   dlg: v => { dlg = { n: +v, i: 0 }; advance(); }, turn: () => { dlg.i++; advance(); },
-  mic: (v, el) => {
-    const tab = V.tab, t = tab === 'build' ? sentence() : tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it;
-    listen(el, alts => { const r = best(t, alts), o = tab === 'build' ? V : tab === 'dlg' ? dlg : run; o.res = r; if (r.score >= .7) o.show = true; draw(); });
-  },
+  mic: (v, el) => listen(el, check),
+  test: (v, el) => listen(el, a => { draw(); toast('سمعتُ: ' + a[0]); }),
+  diag: () => { V.diag = true; draw(); },
   chat: v => { chat = { s: +v, m: [] }; go('chat'); ask(); }, retry: ask,
   cmic: (v, el) => listen(el, a => { const i = $('#ci'); i.value = chat.draft = a[0]; i.focus(); }),
   grp: v => { V.grp = +v; V.a = V.b = 0; V.res = null; draw(); }, ba: v => { V.a = +v; V.res = null; draw(); say(sentence()); }, bb: v => { V.b = +v; V.res = null; draw(); say(sentence()); },
@@ -288,6 +319,7 @@ const act = {
 };
 document.addEventListener('click', e => { const b = e.target.closest('[data-a]'); if (b) act[b.dataset.a](b.dataset.v, b); });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id === 'cf') send($('#ci').value);
+  if (e.target.id === 'tf') { const v = $('#ti').value.trim(); if (v) { document.activeElement?.blur(); check([v]); } }
   if (e.target.id === 'kf') { const k = $('#key').value.trim(); if (!/^gsk_\w{20,}$/.test(k)) return toast('المفتاح يبدأ بـ gsk_ . انسخه كاملًا.'); key = k; try { localStorage.setItem(GK, k); } catch {} draw(); toast('حُفظ. اختر موقفًا وابدأ.'); } });
 document.addEventListener('input', e => { if (e.target.id === 'q') { V.q = e.target.value; $('#res').innerHTML = found(); } if (e.target.id === 'ci') chat.draft = e.target.value; });
 document.addEventListener('change', e => {
