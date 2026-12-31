@@ -55,8 +55,8 @@ function say(text, slow) {
   const rate = slow ? 0.55 : S.set.rate;
   if (!voice) pick();
   if (!voice && tts) { tts.speak(text, { language: 'it', rate: Math.max(0.7, rate) }).catch(e => { if (!['stopped', 'replaced', 'aborted'].includes(e?.code)) toast('تعذّر تشغيل الصوت الآن. جرّب مرة أخرى.'); }); return; }
-  if (!synth) return toast('هذا المتصفح لا يدعم النطق. استخدم Chrome.');
-  if (!voice && !warned) { warned = true; toast('لا يوجد صوت إيطالي على هذا الجهاز. جرّب متصفح Chrome، أو أضف اللغة الإيطالية من إعدادات الجهاز.'); }
+  if (!synth) return toast('هذا المتصفح لا يدعم النطق. ' + OPEN);
+  if (!voice && !warned) { warned = true; toast('لا يوجد صوت إيطالي هنا. ' + OPEN); }
   // Safari: إلغاء ثم نطق في اللحظة نفسها قد يُسقط الجملة، والمتغيّر يجب أن يبقى محفوظًا حتى تنتهي
   const u = utter = new SpeechSynthesisUtterance(text);
   u.lang = 'it-IT'; if (voice) u.voice = voice; u.rate = rate;
@@ -130,6 +130,7 @@ const btn = (act, label, cls = '', arg = '') => `<button type="button" data-a="$
 const typed = () => `<details class="typ"${V.typ || !mic ? ' open' : ''}><summary>${mic ? 'الميكروفون لا يعمل؟ اكتب الجملة' : 'اكتب الجملة'}</summary><form id="tf" class="line"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="اكتب الجملة بالإيطالية" placeholder="Scrivi qui"><button>صحّح</button></form></details>`;
 const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 const notSafari = ios && (navigator.standalone || /CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp|Line|Telegram/i.test(ua) || !/Safari/.test(ua));
+const OPEN = ios ? 'انسخ رابط الموقع وافتحه في Safari.' : 'افتح الموقع في تطبيق Chrome.';
 const jumal = n => n === 1 ? 'جملة واحدة' : n === 2 ? 'جملتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} جمل` : `${n} جملة`;
 const hear = t => btn('say', 'استمع', 'hear', t) + btn('slow', 'ببطء', '', t);
 const TABS = [['home', 'الدروس'], ['talk', 'حوارات'], ['book', 'الجمل'], ['sos', 'طوارئ']];
@@ -152,7 +153,7 @@ const views = {
 home() {
   const n = LESSONS.findIndex(l => !S.done[l.id]), cur = LESSONS[n], d = due().length, ok = LESSONS.filter(l => S.done[l.id]).length;
   return `<section class="w stack"><div class="row top"><h1>تكلّم إيطالي</h1>${btn('tab', 'الإعدادات', '', 'set')}</div>
-  ${notSafari ? '<p class="note">افتح هذا الرابط في تطبيق Safari ليعمل الميكروفون.</p>' : ''}
+  ${notSafari || !synth ? `<div class="note"><p>${ios ? 'الصوت والميكروفون يعملان في تطبيق Safari. انسخ الرابط، ثم افتح Safari والصقه في الأعلى.' : 'هذا المتصفح لا يدعم النطق. انسخ الرابط وافتحه في تطبيق Chrome.'}</p>${btn('link', 'انسخ الرابط')}</div>` : ''}
   <div class="today">${cur ? `<p>الدرس ${n + 1} من ${LESSONS.length}</p><h2>${cur.t}</h2><p>${cur.s}</p>${btn('lesson', 'ابدأ الدرس', 'go', n)}` : `<h2>أنهيت كل الدروس</h2><p>راجع الجمل كل يوم حتى لا تنساها.</p>${btn('tab', 'اذهب إلى الحوارات', 'go', 'talk')}`}</div>
   ${d ? `<button type="button" class="link" data-a="review"><span>راجع ${jumal(d)}<small>جمل تعلّمتها وحان وقت تذكّرها</small></span></button>` : ''}
   ${S.set.name ? '' : `<button type="button" class="link" data-a="tab" data-v="set"><span>اكتب اسمك وبلدك<small>لتكون الجمل عنك</small></span></button>`}
@@ -326,6 +327,7 @@ const act = {
   diag: () => { V.diag = true; draw(); },
   chat: v => { chat = { s: +v, m: [] }; go('chat'); ask(); }, retry: ask,
   cmic: (v, el) => listen(el, a => { const i = $('#ci'); i.value = chat.draft = a[0]; i.focus(); }),
+  link: async () => { const u = location.origin + location.pathname; try { await navigator.clipboard.writeText(u); toast('نُسخ الرابط. افتح ' + (ios ? 'Safari' : 'Chrome') + ' والصقه.'); } catch { prompt('انسخ هذا الرابط:', u); } },
   unkey: () => { key = ''; try { localStorage.removeItem(GK); } catch {} draw(); toast('حُذف المفتاح'); },
   copy: async () => { try { await navigator.clipboard.writeText(VOICE()); toast('نُسخت. الصقها في ChatGPT أو Gemini.'); } catch { const t = $('#vp'); t.hidden = false; t.value = VOICE(); t.select(); toast('انسخ النص الظاهر يدويًا.'); } },
   rnd: () => { const g = BUILD[V.grp]; V.a = Math.random() * g.a.length | 0; V.b = Math.random() * g.b.length | 0; V.res = null; draw(); say(sentence()); }
