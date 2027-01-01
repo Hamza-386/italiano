@@ -45,6 +45,7 @@ function grade(id, ok) {
 }
 
 /* ---------- الصوت ---------- */
+const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 let voice = null, tts = null, warned = false, utter = null;
 const diag = { sound: 'لم يُجرَّب', mic: 'لم يُجرَّب' };
 const synth = window.speechSynthesis;
@@ -64,14 +65,32 @@ function say(text, slow) {
   u.onstart = () => { begun = true; diag.sound = 'يعمل'; };
   u.onerror = e => { if (utter !== u || /cancel|interrupt/.test(e.error)) return; begun = true; diag.sound = 'خطأ: ' + e.error; toast('تعذّر تشغيل الصوت. اضغط «استمع» مرة أخرى.'); };
   const start = () => { if (utter !== u) return; synth.resume(); synth.speak(u); setTimeout(() => { if (utter === u && !begun && !synth.speaking) { diag.sound = 'لم يبدأ النطق'; toast('لم يبدأ الصوت. أغلق الصفحة وافتحها من جديد في Safari.'); } }, 3000); };
-  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(start, 80); } else start();
+  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(() => settled(start), 80); } else settled(start);
 }
 function quiet() { utter = null; if (synth?.speaking || synth?.pending) synth.cancel(); tts?.stop?.(); }
 
 /* ---------- الميكروفون ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = !!SR; let rec = null;
-function stopMic() { if (rec) { const r = rec; rec = null; try { r.abort(); } catch {} } document.querySelectorAll('[data-t]').forEach(b => { b.classList.remove('on'); b.textContent = b.dataset.t; delete b.dataset.t; }); }
+// خلل في Safari منذ iOS 27 (webkit.org/b/321436): قطع التسجيل بـ stop أو abort يجعل كل تسجيل بعده أصمّ حتى يُغلق Safari.
+// لذلك على iPhone لا نقطعه أبدًا: نتجاهل ما بقي منه (ghost) وننتظر أن ينتهي وحده قبل أي نطق أو تسجيل جديد.
+let ghost = null;
+function settled(fn, last) {
+  const g = ghost; if (!g || (g.late && !last)) return fn();
+  let done = false; const go = () => { if (done) return; done = true; clearTimeout(t); fn(); };
+  const t = setTimeout(() => { g.late = true; if (last && ghost === g) { ghost = null; try { g.abort(); } catch {} } go(); }, 2500);
+  g.after = go;
+}
+// والتسجيل يعمل بعد عبارة منطوقة قصيرة تنتهي قبله مباشرة
+function cue(fn) {
+  if (!synth) return fn();
+  const u = utter = new SpeechSynthesisUtterance('Prego, tocca a te'); u.lang = 'it-IT'; if (voice) u.voice = voice;
+  let done = false; const go = () => { if (done) return; done = true; clearTimeout(t); fn(); };
+  const t = setTimeout(() => { if (utter === u) synth.cancel(); go(); }, 4000);
+  u.onend = u.onerror = go;
+  setTimeout(() => { if (utter === u) { synth.resume(); synth.speak(u); } }, 80);
+}
+function stopMic() { if (rec) { const r = rec; rec = null; if (!ios) { try { r.abort(); } catch {} } else if (r.live) ghost = r; } document.querySelectorAll('[data-t]').forEach(b => { b.classList.remove('on'); b.textContent = b.dataset.t; delete b.dataset.t; }); }
 const MICERR = {
   'not-allowed': 'لم يُسمح بالميكروفون. اسمح به لهذا الموقع من إعدادات Safari، أو استعمل خانة الكتابة.',
   'service-not-allowed': 'خدمة الكلام متوقفة. فعّل الإملاء: الإعدادات ← عام ← لوحة المفاتيح ← تمكين الإملاء. أو استعمل خانة الكتابة.',
@@ -80,27 +99,33 @@ const MICERR = {
   network: 'التعرّف على الصوت يحتاج إلى الإنترنت.'
 };
 function listen(btn, cb, target) {
-  if (rec) { try { rec.stop(); } catch {} return; }
+  if (rec) { if (ios) rec.done(); else try { rec.stop(); } catch {} return; }
   quiet();
   const r = rec = new SR(); let got = null, failed = false, begun = false, t = 0;
   // Safari على iPhone قد لا يرسل نتيجة نهائية: نأخذ النتائج المؤقتة ونوقف بعد الصمت
   r.lang = 'it-IT'; r.maxAlternatives = 5; r.interimResults = true; r.continuous = false;
   btn.dataset.t = btn.textContent; btn.textContent = 'لحظة…';
-  const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام'; toast(MICERR['no-speech']); } };
-  const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; try { r.stop(); } catch {} setTimeout(finish, got ? 150 : 1200); }, ms); };
+  const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام: ' + trail.join(' '); toast(ios ? 'لم يصلني صوتك. إذا تكلّمت فعلًا، أغلق Safari تمامًا ثم افتحه من جديد.' : MICERR['no-speech']); } };
+  r.done = () => { if (!got) failed = true; finish(); };
+  const trail = []; for (const k of ['start', 'audiostart', 'speechstart', 'speechend', 'end']) r.addEventListener?.(k, () => trail.push(k));
+  const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; if (ios) return finish(); try { r.stop(); } catch {} setTimeout(finish, got ? 150 : 1200); }, ms); };
   r.onstart = () => { begun = true; if (rec !== r) return; btn.textContent = 'تكلّم الآن'; btn.classList.add('on'); halt(10000); };
   r.onresult = e => {
-    const parts = [...e.results];
-    got = parts.length === 1 ? [...parts[0]].map(a => a.transcript) : [parts.map(x => x[0].transcript).join(' ')];
+    const parts = Array.from(e.results);
+    got = parts.length === 1 ? Array.from(parts[0]).map(a => a.transcript) : [parts.map(x => x[0].transcript).join(' ')];
     got = got.filter(x => x.trim()); if (!got.length) { got = null; return; }
     // الجملة اكتملت: لا ننتظر. ناقصة: نترك وقتًا للتفكير
     if (target && best(target, got).score >= .99) return finish();
     halt(parts.at(-1).isFinal ? 600 : target ? 1300 : 1100);
   };
   r.onerror = e => { if (rec !== r || e.error === 'aborted') return; failed = true; diag.mic = 'خطأ: ' + e.error; toast(MICERR[e.error] || 'توقّف الميكروفون. أعد المحاولة أو استعمل خانة الكتابة.'); setTimeout(finish, 400); };
-  r.onend = finish;
-  try { r.start(); } catch (e) { failed = true; diag.mic = 'خطأ: ' + e.name; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة.'); return; }
-  t = setTimeout(() => { if (rec === r && !begun) { failed = true; diag.mic = 'لم يبدأ'; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة تحت الجملة.'); } }, 15000);
+  r.onend = () => { r.live = false; if (ghost === r) ghost = null; r.after?.(); finish(); };
+  const begin = () => {
+    if (rec !== r) return;
+    try { r.start(); r.live = true; } catch (e) { failed = true; diag.mic = 'خطأ: ' + e.name; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة.'); return; }
+    t = setTimeout(() => { if (rec === r && !begun) { failed = true; diag.mic = 'لم يبدأ'; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة تحت الجملة.'); } }, 15000);
+  };
+  if (ios) settled(() => { if (rec === r) cue(begin); }, true); else begin();
 }
 const NUM = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 10: 'dieci', 11: 'undici', 12: 'dodici', 13: 'tredici', 15: 'quindici', 20: 'venti', 30: 'trenta', 40: 'quaranta', 50: 'cinquanta', 60: 'sessanta', 70: 'settanta', 80: 'ottanta', 90: 'novanta', 100: 'cento' };
 NUM[14] = 'quattordici'; NUM[16] = 'sedici'; NUM[17] = 'diciassette'; NUM[18] = 'diciotto'; NUM[19] = 'diciannove';
@@ -128,7 +153,6 @@ let run = null, dlg = null, chat = null, sample = null, tt = 0;
 const toast = m => { const t = $('#toast'); t.textContent = m; t.hidden = false; clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 5000); };
 const btn = (act, label, cls = '', arg = '') => `<button type="button" data-a="${act}" data-v="${esc(arg)}" class="${cls}">${label}</button>`;
 const typed = () => `<details class="typ"${V.typ || !mic ? ' open' : ''}><summary>${mic ? 'الميكروفون لا يعمل؟ اكتب الجملة' : 'اكتب الجملة'}</summary><form id="tf" class="line"><input id="ti" lang="it" dir="ltr" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="اكتب الجملة بالإيطالية" placeholder="Scrivi qui"><button>صحّح</button></form></details>`;
-const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 const notSafari = ios && (navigator.standalone || /CriOS|FxiOS|EdgiOS|GSA|FBAN|FBAV|Instagram|WhatsApp|Line|Telegram/i.test(ua) || !/Safari/.test(ua));
 const OPEN = ios ? 'انسخ رابط الموقع وافتحه في Safari.' : 'افتح الموقع في تطبيق Chrome.';
 const jumal = n => n === 1 ? 'جملة واحدة' : n === 2 ? 'جملتين' : n % 100 >= 3 && n % 100 <= 10 ? `${n} جمل` : `${n} جملة`;
