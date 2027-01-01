@@ -140,16 +140,25 @@ NUM[14] = 'quattordici'; NUM[16] = 'sedici'; NUM[17] = 'diciassette'; NUM[18] = 
 for (let t = 20; t < 100; t += 10) for (let u = 1; u < 10; u++) NUM[t + u] = (u === 1 || u === 8 ? NUM[t].slice(0, -1) : NUM[t]) + NUM[u];
 // المتصفح يكتب الأسعار والساعات أرقامًا: 2,50 € و 3:30
 const words = s => s.toLowerCase().replace(/quant['’]\s*è/g, 'quanto è').replace(/buon[ao]? (giorno|sera|notte)/g, (x, w) => (w === 'giorno' ? 'buon' : 'buona') + w)
-  .replace(/€\s*(\d+)[,.](\d\d)\b/g, '$1 euro e $2').replace(/(\d+)[,.](\d\d)\s*(?:€|euro)/g, '$1 euro e $2')
+  .replace(/€\s*(\d+)[,.](\d\d)\b/g, '$1 euro e $2').replace(/€\s*(\d+)/g, '$1 euro').replace(/(\d+)[,.](\d\d)\s*(?:€|euro)/g, '$1 euro e $2')
   .replace(/(\d+)[:.]30\b/g, '$1 e mezza').replace(/(\d+)[:.]00\b/g, '$1').replace(/€/g, ' euro ')
   .replace(/\d+/g, n => ' ' + (NUM[n] || (n.length < 10 && [...n].every(d => NUM[d]) ? [...n].map(d => NUM[d]).join(' ') : n)) + ' ')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
 // أطول تتابع مشترك بين ما قيل والمطلوب
+const VAL = Object.fromEntries(Object.entries(NUM).map(([n, w]) => [w, n]));
+// أرقام كتبها المتصفح ملتصقة: 152030 بدل 15 20 30
+function unglue(a, said) {
+  const v = a.map(w => VAL[w]);
+  return said.replace(/\d{3,}/g, n => { for (let i = 0; i < v.length; i++) for (let j = i, t = ''; j < v.length && v[j]; j++) if ((t += v[j]) === n && j > i) return v.slice(i, j + 1).join(' '); return n; });
+}
+const same = (x, y) => x === y || (y === 'uno' && (x === 'un' || x === 'una'));   // قد يكتب «1 caffè»
 function match(target, said) {
-  const a = words(target), b = words(said), m = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
-  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) m[i][j] = a[i] === b[j] ? 1 + m[i + 1][j + 1] : Math.max(m[i + 1][j], m[i][j + 1]);
+  const a = words(target), b = words(unglue(a, said)), m = Array.from({ length: a.length + 1 }, () => Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) for (let j = b.length - 1; j >= 0; j--) m[i][j] = same(a[i], b[j]) ? 1 + m[i + 1][j + 1] : Math.max(m[i + 1][j], m[i][j + 1]);
   const hit = []; let i = 0, j = 0;
-  while (i < a.length && j < b.length) if (a[i] === b[j]) { hit.push(i); i++; j++; } else if (m[i + 1][j] >= m[i][j + 1]) i++; else j++;
+  while (i < a.length && j < b.length) if (same(a[i], b[j])) { hit.push(i); i++; j++; } else if (m[i + 1][j] >= m[i][j + 1]) i++; else j++;
+  // المتصفح لا يعرف كتابة الأسماء العربية: يكفي أن يُقال شيء مكان الاسم
+  const name = words(S.set.name || ''); if (b.length >= a.length) a.forEach((w, k) => { if (name.includes(w) && !hit.includes(k)) hit.push(k); });
   return { said, score: a.length ? hit.length / a.length : 0, html: a.map((w, k) => `<span class="${hit.includes(k) ? 'hit' : 'miss'}">${esc(w)}</span>`).join(' ') };
 }
 const best = (t, alts) => alts.map(x => match(t, x)).sort((a, b) => b.score - a.score)[0];
@@ -260,10 +269,11 @@ sos() {
   <div>${SOS.map(line).join('')}</div></section>`;
 }};
 const line = p => `<div class="ph"><div><div>${esc(p.ar)}</div><span class="it" lang="it">${esc(p.it)}</span><div class="soft sm">${esc(p.pr)}</div></div>${btn('say', 'استمع', '', p.it)}</div>`;
-const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0652]/g, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+const plain = s => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u064b-\u0655]/g, '').replace(/ة/g, 'ه');
 function found() {
   const q = plain(V.q.trim());
-  const out = LESSONS.map(l => { const r = l.p.map(fill).filter(p => !q || plain([p.it, p.ar, l.t].join(' ')).includes(q)); return r.length ? `<details class="grp"${q ? ' open' : ''}><summary>${l.t}</summary>${r.map(line).join('')}</details>` : ''; }).join('');
+  const all = q ? [...LESSONS, { t: 'أماكن', p: BUILD[1].b }, { t: 'طوارئ', p: SOS }] : LESSONS;
+  const out = all.map(l => { const r = l.p.map(fill).filter(p => !q || plain([p.it, p.ar, l.t].join(' ')).includes(q)); return r.length ? `<details class="grp"${q ? ' open' : ''}><summary>${l.t}</summary>${r.map(line).join('')}</details>` : ''; }).join('');
   return out || '<p>لا توجد جملة بهذه الكلمة. جرّب كلمة أقصر أو مرادفًا.</p>';
 }
 const sentence = () => { const g = BUILD[V.grp], a = g.a[V.a].it; return `${a} ${g.b[V.b].it}${/dov'è/i.test(a) ? '?' : ''}`; };
@@ -292,7 +302,8 @@ function step() { run.i++; run.res = null; run.show = false; draw(); auto(); }
 function advance() {
   const L = LESSONS[dlg.n].d.l; let last = null;
   while (L[dlg.i] && !L[dlg.i].me) last = L[dlg.i++];
-  if (!L[dlg.i] && !S.done[LESSONS[dlg.n].id]) { S.done[LESSONS[dlg.n].id] = Date.now(); save(); }
+  const l = LESSONS[dlg.n];   // فتح الحوار وحده لا يُنجز الدرس: يجب أن تُراجع جمله أيضًا
+  if (!L[dlg.i] && !S.done[l.id] && l.p.every((_, i) => S.cards[`${l.id}.${i}`])) { S.done[l.id] = Date.now(); save(); }
   dlg.show = false; dlg.res = null; go('dlg');
   if (last) say(fill(last).it);
   if (dlg.i > 1 && LESSONS[dlg.n].d.l[dlg.i]) app.querySelector('.card').scrollIntoView({ block: 'center' });
