@@ -6,7 +6,7 @@ const today = (t = Date.now()) => { const d = new Date(t); return `${d.getFullYe
 
 /* ---------- الحفظ ---------- */
 const KEY = 'parla-v1';
-let S = { cards: {}, done: {}, days: {}, set: { name: '', country: 0, rate: 0.85, ts: 0 } };
+let S = { cards: {}, done: {}, days: {}, part: {}, set: { name: '', country: 0, rate: 0.85, ts: 0 } };
 try { const o = JSON.parse(localStorage.getItem(KEY)); if (o && o.cards) S = { ...S, ...o, set: { ...S.set, ...o.set } }; } catch {}
 let ref = null, saveT = 0, busy = false;
 function merge(o) {
@@ -14,6 +14,7 @@ function merge(o) {
   for (const k in o.cards || {}) if (!S.cards[k] || S.cards[k].ts < o.cards[k].ts) S.cards[k] = { ...o.cards[k] };
   for (const k in o.done || {}) S.done[k] ||= o.done[k];
   for (const k in o.days || {}) S.days[k] = Math.max(S.days[k] || 0, o.days[k]);
+  for (const k in o.part || {}) if (!S.done[k] && o.part[k].ts > (S.part[k]?.ts || 0)) S.part[k] = o.part[k];
   if (o.set && o.set.ts > S.set.ts) S.set = { ...S.set, ...o.set };
 }
 const local = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} };
@@ -42,6 +43,19 @@ function grade(id, ok) {
   const c = S.cards[id] || { box: 0 }, box = ok ? Math.min(c.box + 1, GAPS.length - 1) : 0;
   S.cards[id] = { box, due: Date.now() + (ok ? GAPS[box] * DAY - 36e5 * 4 : 6e5), ts: Date.now() };
   S.days[today()] = (S.days[today()] || 0) + 1; save();
+}
+
+// نسخة التقدّم ملف يختاره المستخدم: لا نقبل منه إلا ما نعرف شكله
+function clean(o) {
+  const obj = x => x && typeof x === 'object' && !Array.isArray(x) ? x : {}, num = x => Number.isFinite(x) && x >= 0, pickIf = (x, f) => Object.fromEntries(Object.entries(obj(x)).filter(([k, v]) => f(k, v)));
+  if (!o || o.app !== KEY || !o.cards) return null;
+  const les = k => LESSONS.some(l => l.id === k), s = obj(o.set);
+  return {
+    cards: pickIf(o.cards, (k, c) => /^l\d+\.\d+$/.test(k) && valid(k) && c && Number.isInteger(c.box) && c.box >= 0 && c.box < GAPS.length && num(c.due) && num(c.ts)),
+    done: pickIf(o.done, (k, v) => les(k) && num(v)), days: pickIf(o.days, (k, v) => /^\d+-\d+-\d+$/.test(k) && num(v)),
+    part: pickIf(o.part, (k, v) => les(k) && v && Number.isInteger(v.i) && v.i > 0 && num(v.ts) && num(v.n) && Array.isArray(v.again) && v.again.every(x => typeof x === 'string' && x.startsWith(k + '.') && valid(x))),
+    set: typeof s.name === 'string' && COUNTRIES[s.country] && [.7, .85, 1].includes(s.rate) && num(s.ts) ? { name: s.name.slice(0, 30), country: s.country, rate: s.rate, ts: s.ts } : null
+  };
 }
 
 /* ---------- الصوت ---------- */
@@ -192,15 +206,15 @@ function tile(i, on) {
 
 const views = {
 home() {
-  const n = LESSONS.findIndex(l => !S.done[l.id]), cur = LESSONS[n], d = due().length, ok = LESSONS.filter(l => S.done[l.id]).length;
+  const n = LESSONS.findIndex(l => !S.done[l.id]), cur = LESSONS[n], at = cur && part(cur), d = due().length, ok = LESSONS.filter(l => S.done[l.id]).length;
   return `<section class="w stack"><div class="row top"><h1>تكلّم إيطالي</h1>${btn('tab', 'الإعدادات', '', 'set')}</div>
   ${notSafari || !synth ? `<div class="note"><p>${ios ? 'الصوت والميكروفون يعملان في تطبيق Safari. انسخ الرابط، ثم افتح Safari والصقه في الأعلى.' : 'هذا المتصفح لا يدعم النطق. انسخ الرابط وافتحه في تطبيق Chrome.'}</p>${btn('link', 'انسخ الرابط')}</div>` : ''}
-  <div class="today">${cur ? `<p>الدرس ${n + 1} من ${LESSONS.length}</p><h2>${cur.t}</h2><p>${cur.s}</p>${btn('lesson', 'ابدأ الدرس', 'go', n)}` : `<h2>أنهيت كل الدروس</h2><p>راجع الجمل كل يوم حتى لا تنساها.</p>${btn('tab', 'اذهب إلى الحوارات', 'go', 'talk')}`}</div>
+  <div class="today">${cur ? `<p>الدرس ${n + 1} من ${LESSONS.length}</p><h2>${cur.t}</h2><p>${at ? where(cur, at) : cur.s}</p>${btn('lesson', at ? 'تابع الدرس' : 'ابدأ الدرس', 'go', n)}` : `<h2>أنهيت كل الدروس</h2><p>راجع الجمل كل يوم حتى لا تنساها.</p>${btn('tab', 'اذهب إلى الحوارات', 'go', 'talk')}`}</div>
   ${d ? `<button type="button" class="link" data-a="review"><span>راجع ${jumal(d)}<small>جمل تعلّمتها وحان وقت تذكّرها</small></span></button>` : ''}
   ${S.set.name ? '' : `<button type="button" class="link" data-a="tab" data-v="set"><span>اكتب اسمك وبلدك<small>لتكون الجمل عنك</small></span></button>`}
   <button type="button" class="link" data-a="tab" data-v="snd"><span>كيف تُقرأ الحروف<small>اضغط واسمع، عشر دقائق تكفي</small></span></button>
   <div class="row top sub"><h2>كل الدروس</h2><span class="soft sm">أنهيت ${ok} من ${LESSONS.length}</span></div>
-  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${l.s}</small></span>${S.done[l.id] ? '<small class="tag">منجز</small>' : ''}</button>`).join('')}</div></section>`;
+  <div class="les">${LESSONS.map((l, i) => `<button type="button" data-a="lesson" data-v="${i}"><i class="th">${tile(i, S.done[l.id])}</i><span>${l.t}<small>${part(l) ? where(l, part(l)) : l.s}</small></span>${S.done[l.id] ? '<small class="tag">منجز</small>' : ''}</button>`).join('')}</div></section>`;
 },
 set() {
   return `<section class="w stack">${head('الإعدادات', 'home')}
@@ -209,7 +223,9 @@ set() {
   <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
   <h2 class="sub">فحص الصوت والميكروفون</h2><div class="two">${btn('say', 'جرّب الصوت', 'hear', 'Ciao, come stai?')}${mic ? btn('test', 'جرّب الميكروفون') : ''}</div>
   ${ios ? '<p class="soft sm">لا تسمع شيئًا؟ أوقف الوضع الصامت وارفع الصوت.</p>' : ''}
-  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br>${diag.log.map((x, i) => `<bdi dir="ltr">${i + 1}) ${esc(x.join(', '))}</bdi><br>`).join('')}<bdi dir="ltr">${esc(ua)}</bdi></p>` : btn('diag', 'أظهر نتيجة الفحص')}</section>`;
+  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br>${diag.log.map((x, i) => `<bdi dir="ltr">${i + 1}) ${esc(x.join(', '))}</bdi><br>`).join('')}<bdi dir="ltr">${esc(ua)}</bdi></p>` : btn('diag', 'أظهر نتيجة الفحص')}
+  <h2 class="sub">نسخة من تقدّمك</h2><p class="soft sm">يُحفظ التقدّم في هذا المتصفح فقط. احفظ نسخة كل أسبوع في تطبيق «الملفات»، وإذا ضاع تقدّمك أو غيّرت الهاتف فاستعدها من هنا.</p>
+  <div class="two">${btn('export', 'احفظ نسخة')}${btn('import', 'استعد نسخة')}</div><input id="file" type="file" hidden></section>`;
 },
 snd() {
   return `<section class="w stack">${head('كيف تُقرأ الحروف', 'home')}<p class="soft">الإيطالية تُنطق كما تُكتب تقريبًا. هذه هي الاستثناءات. اضغط لتسمع.</p>
@@ -217,10 +233,10 @@ snd() {
 },
 run() {
   const st = run.q[run.i];
-  if (!st) return `<section class="w stack">${head(run.l ? 'أنهيت الجمل' : 'انتهت المراجعة', 'home', 'خروج')}<p>${run.l ? 'بقي حوار قصير تستعمل فيه هذه الجمل، وبه يكتمل الدرس.' : 'ستعود كل جملة في الوقت المناسب قبل أن تنساها.'}</p></section>${foot(run.l ? btn('dlg', 'ابدأ الحوار', 'go', LESSONS.indexOf(run.l)) : btn('tab', 'العودة إلى الدروس', 'go', 'home'))}`;
+  if (!st) return `<section class="w stack">${head(run.l ? 'أنهيت الجمل' : 'انتهت المراجعة', 'home', 'خروج')}${fresh()}<p>${run.l ? 'بقي حوار قصير تستعمل فيه هذه الجمل، وبه يكتمل الدرس.' : 'ستعود كل جملة في الوقت المناسب قبل أن تنساها.'}</p></section>${foot(run.l ? btn('dlg', 'ابدأ الحوار', 'go', LESSONS.indexOf(run.l)) : btn('tab', 'العودة إلى الدروس', 'go', 'home'))}`;
   const p = card(st.id), learn = st.k === 'learn', show = learn || run.show;
   return `<section class="w stack"><div class="row top"><h2 class="ttl">${run.l ? run.l.t : 'مراجعة'}</h2>${btn('tab', 'خروج', '', 'home')}</div>
-  <div class="prog"><div class="bar" role="progressbar" aria-valuenow="${run.i}" aria-valuemax="${run.q.length}" aria-label="التقدّم"><i style="width:${run.i / run.q.length * 100}%"></i></div><span class="soft sm">${run.i + 1} من ${run.q.length}</span></div>
+  <div class="prog"><div class="bar" role="progressbar" aria-valuenow="${run.i}" aria-valuemax="${run.q.length}" aria-label="التقدّم"><i style="width:${run.i / run.q.length * 100}%"></i></div><span class="soft sm">${run.i + 1} من ${run.q.length}</span></div>${fresh()}
   <div class="card"><p class="ask">${learn ? 'اسمع ثم كرّر بصوت عالٍ' : show ? 'هذا هو الجواب' : 'كيف تقولها بالإيطالية؟'}</p>
   <p class="ar">${esc(p.ar)}</p>${show ? `<p class="it" lang="it">${esc(p.it)}</p><p class="pr">${esc(p.pr)}</p><div class="two">${hear(p.it)}</div>` : ''}
   ${mic ? btn('mic', run.res ? 'أعد المحاولة' : 'اضغط وتكلّم', 'blue') : ''}${heard(run.res)}
@@ -289,21 +305,36 @@ function draw() {
 const go = tab => { V.tab = tab; V.res = null; draw(); };
 
 /* ---------- الدرس والحوار ---------- */
-function startLesson(n) {
-  const l = LESSONS[n], q = [];
+function queue(l) {
+  const q = [];
   for (let i = 0; i < l.p.length; i += 3) {    // ثلاث جمل جديدة ثم استرجاعها فورًا
     const ids = l.p.slice(i, i + 3).map((_, k) => `${l.id}.${i + k}`);
     q.push(...ids.map(id => ({ k: 'learn', id })), ...ids.map(id => ({ k: 'recall', id })));
   }
-  run = { l, q, i: 0 }; go('run'); auto();
+  return q;
+}
+// مكان التوقف في الدرس: رقم البطاقة، والجمل التي طُلبت إعادتها. يُهمل إذا تغيّر عدد جمل الدرس
+const total = l => l.p.length * 2;
+const part = l => { const a = S.part[l.id]; return a && a.n === l.p.length && a.i <= total(l) + a.again.length ? a : null; };
+const where = (l, a) => { const t = total(l) + a.again.length; return a.i >= t ? 'بقي الحوار فقط' : `وصلت إلى ${a.i + 1} من ${t}`; };
+const fresh = () => run.back ? btn('fresh', 'ابدأ هذا الدرس من البداية') : '';
+function keep() {
+  if (!run.l) return;
+  S.part[run.l.id] = { i: run.i, n: run.l.p.length, again: run.q.slice(total(run.l)).map(x => x.id), ts: Date.now() }; save();
+}
+function startLesson(n) {
+  const l = LESSONS[n], a = part(l), q = queue(l);
+  if (a) q.push(...a.again.map(id => ({ k: 'recall', id, again: true })));
+  run = { l, q, i: a ? a.i : 0, back: !!a }; go('run'); auto();
 }
 const auto = () => { const s = run.q[run.i]; if (s?.k === 'learn') say(card(s.id).it); };
-function step() { run.i++; run.res = null; run.show = false; draw(); auto(); }
+function step() { run.i++; run.res = null; run.show = false; run.back = false; keep(); draw(); auto(); }
 function advance() {
   const L = LESSONS[dlg.n].d.l; let last = null;
   while (L[dlg.i] && !L[dlg.i].me) last = L[dlg.i++];
   const l = LESSONS[dlg.n];   // فتح الحوار وحده لا يُنجز الدرس: يجب أن تُراجع جمله أيضًا
   if (!L[dlg.i] && !S.done[l.id] && l.p.every((_, i) => S.cards[`${l.id}.${i}`])) { S.done[l.id] = Date.now(); save(); }
+  if (!L[dlg.i] && part(l)?.i >= total(l)) { delete S.part[l.id]; save(); }
   dlg.show = false; dlg.res = null; go('dlg');
   if (last) say(fill(last).it);
   if (dlg.i > 1 && LESSONS[dlg.n].d.l[dlg.i]) app.querySelector('.card').scrollIntoView({ block: 'center' });
@@ -361,6 +392,13 @@ function check(alts) {
 const act = {
   tab: v => { quiet(); go(v); }, say: v => say(v), slow: v => say(v, true),
   lesson: v => startLesson(+v), review: () => { run = { l: null, i: 0, q: due().slice(0, 25).map(id => ({ k: 'recall', id })) }; go('run'); },
+  fresh: () => { const n = LESSONS.indexOf(run.l); delete S.part[run.l.id]; save(); startLesson(n); scrollTo(0, 0); },
+  export: () => {
+    const a = document.createElement('a'), u = URL.createObjectURL(new Blob([JSON.stringify({ app: KEY, ...S })], { type: 'application/json' }));
+    a.href = u; a.download = `italiano-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(u), 60000);
+    toast('اختر «تنزيل» إذا سألك Safari. ستجد النسخة في «الملفات» ← «التنزيلات».');
+  },
+  import: () => $('#file').click(),
   next: step, show: () => { const o = V.tab === 'dlg' ? dlg : run; o.show = true; draw(); say(V.tab === 'dlg' ? fill(LESSONS[dlg.n].d.l[dlg.i]).it : card(run.q[run.i].id).it); },
   ok: () => { const s = run.q[run.i]; if (!s.again) grade(s.id, true); step(); },
   no: () => { const s = run.q[run.i]; grade(s.id, false); run.q.push({ ...s, again: true }); step(); },
@@ -380,8 +418,15 @@ document.addEventListener('submit', e => { e.preventDefault(); if (e.target.id =
   if (e.target.id === 'tf') { const v = $('#ti').value.trim(); if (v) { document.activeElement?.blur(); check([v]); } }
   if (e.target.id === 'kf') { const k = $('#key').value.trim(); if (!/^gsk_\w{20,}$/.test(k)) return toast('المفتاح يبدأ بـ gsk_ . انسخه كاملًا.'); key = k; try { localStorage.setItem(GK, k); } catch {} draw(); toast('حُفظ. اختر موقفًا وابدأ.'); } });
 document.addEventListener('input', e => { if (e.target.id === 'q') { V.q = e.target.value; $('#res').innerHTML = found(); } if (e.target.id === 'ci') chat.draft = e.target.value; });
+async function restore(f) {
+  let o = null; try { o = f.size < 1e6 ? clean(JSON.parse(await f.text())) : null; } catch {}
+  if (!o) return toast('هذا ليس ملف تقدّم صالحًا. اختر ملفًا يبدأ اسمه بـ italiano.');
+  merge(o); save(); if (V.tab === 'set') draw();   // دمج يحتفظ بالأحدث: نسخة قديمة لا تمسح تقدّمًا جديدًا
+  toast(`استُعيد التقدّم. الدروس المنجزة: ${LESSONS.filter(l => S.done[l.id]).length} من ${LESSONS.length}`);
+}
 document.addEventListener('change', e => {
   const { id, value } = e.target;
+  if (id === 'file') { if (e.target.files[0]) restore(e.target.files[0]); e.target.value = ''; return; }
   if (id === 'grp' || id === 'ba' || id === 'bb') {
     if (id === 'grp') { V.grp = +value; V.a = V.b = 0; } else V[id[1]] = +value;
     V.res = null; draw(); return say(sentence());
