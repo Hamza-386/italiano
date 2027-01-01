@@ -47,7 +47,7 @@ function grade(id, ok) {
 /* ---------- الصوت ---------- */
 const ua = navigator.userAgent, ios = /iPhone|iPad|iPod/.test(ua) || (/Mac/.test(ua) && navigator.maxTouchPoints > 1);
 let voice = null, tts = null, warned = false, utter = null;
-const diag = { sound: 'لم يُجرَّب', mic: 'لم يُجرَّب' };
+const diag = { sound: 'لم يُجرَّب', mic: 'لم يُجرَّب', log: [] };
 const synth = window.speechSynthesis;
 const pick = () => { const v = (synth?.getVoices() || []).filter(x => /^it([-_]|$)/i.test(x.lang)); voice = v.find(x => /natural|google/i.test(x.name)) || v[0] || null; };
 pick(); synth?.addEventListener?.('voiceschanged', pick);
@@ -65,7 +65,7 @@ function say(text, slow) {
   u.onstart = () => { begun = true; diag.sound = 'يعمل'; };
   u.onerror = e => { if (utter !== u || /cancel|interrupt/.test(e.error)) return; begun = true; diag.sound = 'خطأ: ' + e.error; toast('تعذّر تشغيل الصوت. اضغط «استمع» مرة أخرى.'); };
   const start = () => { if (utter !== u) return; synth.resume(); synth.speak(u); setTimeout(() => { if (utter === u && !begun && !synth.speaking) { diag.sound = 'لم يبدأ النطق'; toast('لم يبدأ الصوت. أغلق الصفحة وافتحها من جديد في Safari.'); } }, 3000); };
-  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(() => settled(start), 80); } else settled(start);
+  if (synth.speaking || synth.pending) { synth.cancel(); setTimeout(() => settled(start, 4000), 80); } else settled(start, 4000);
 }
 function quiet() { utter = null; if (synth?.speaking || synth?.pending) synth.cancel(); tts?.stop?.(); }
 
@@ -73,13 +73,14 @@ function quiet() { utter = null; if (synth?.speaking || synth?.pending) synth.ca
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = !!SR; let rec = null;
 // خلل في Safari منذ iOS 27 (webkit.org/b/321436): قطع التسجيل بـ stop أو abort يجعل كل تسجيل بعده أصمّ حتى يُغلق Safari.
-// لذلك على iPhone لا نقطعه أبدًا: نتجاهل ما بقي منه (ghost) وننتظر أن ينتهي وحده قبل أي نطق أو تسجيل جديد.
+// وبدء تسجيل جديد قبل انتهاء القديم يقطعه أيضًا. لا ينتهي التسجيل وحده إلا بعد كلام ثم سكوت.
+// لذلك على iPhone لا نقطعه أبدًا: يبقى في ghost حتى ينتهي، أو نكمل به نفسه إن لم يسمع شيئًا بعد.
 let ghost = null;
-function settled(fn, last) {
-  const g = ghost; if (!g || (g.late && !last)) return fn();
-  let done = false; const go = () => { if (done) return; done = true; clearTimeout(t); fn(); };
-  const t = setTimeout(() => { g.late = true; if (last && ghost === g) { ghost = null; try { g.abort(); } catch {} } go(); }, 2500);
-  g.after = go;
+function settled(fn, ms, late = fn) {
+  const g = ghost; if (!g || !g.heard || g.slow) return fn();
+  let done = false; const go = f => { if (done) return; done = true; clearTimeout(t); f(); };
+  const t = setTimeout(() => { g.slow = true; go(late); }, ms);
+  g.after = () => go(fn);
 }
 // والتسجيل يعمل بعد عبارة منطوقة قصيرة تنتهي قبله مباشرة
 function cue(fn) {
@@ -101,16 +102,23 @@ const MICERR = {
 function listen(btn, cb, target) {
   if (rec) { if (ios) rec.done(); else try { rec.stop(); } catch {} return; }
   quiet();
+  if (ghost && (!ghost.heard || ghost.slow)) return ghost.adopt(btn, cb, target);
   const r = rec = new SR(); let got = null, failed = false, begun = false, t = 0;
   // Safari على iPhone قد لا يرسل نتيجة نهائية: نأخذ النتائج المؤقتة ونوقف بعد الصمت
   r.lang = 'it-IT'; r.maxAlternatives = 5; r.interimResults = true; r.continuous = false;
   btn.dataset.t = btn.textContent; btn.textContent = 'لحظة…';
-  const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام: ' + trail.join(' '); toast(ios ? 'لم يصلني صوتك. إذا تكلّمت فعلًا، أغلق Safari تمامًا ثم افتحه من جديد.' : MICERR['no-speech']); } };
+  const finish = () => { if (rec !== r) return; clearTimeout(t); stopMic(); if (got) { diag.mic = 'يعمل'; cb(got); } else if (!failed) { diag.mic = 'لم يصل كلام'; toast(ios ? 'لم يصلني صوتك. إذا تكلّمت فعلًا، أغلق Safari تمامًا ثم افتحه من جديد.' : MICERR['no-speech']); } };
   r.done = () => { if (!got) failed = true; finish(); };
-  const trail = []; for (const k of ['start', 'audiostart', 'speechstart', 'speechend', 'end']) r.addEventListener?.(k, () => trail.push(k));
+  // سجل الفحص: متى حدث كل شيء في آخر التسجيلات، بالثواني
+  const t0 = Date.now(), trail = [], log = k => { trail.push(k + ' ' + ((Date.now() - t0) / 1000).toFixed(1)); };
+  diag.log.push(trail); if (diag.log.length > 6) diag.log.shift();
+  for (const k of ['start', 'speechstart', 'audioend', 'end']) r.addEventListener?.(k, () => log(k));
+  r.adopt = (b, c, t2) => { ghost = null; rec = r; btn = b; cb = c; target = t2; got = null; failed = false; log('again'); b.dataset.t ||= b.textContent; b.textContent = 'تكلّم الآن'; b.classList.add('on'); halt(10000); };
   const halt = ms => { clearTimeout(t); t = setTimeout(() => { if (rec !== r) return; if (ios) return finish(); try { r.stop(); } catch {} setTimeout(finish, got ? 150 : 1200); }, ms); };
   r.onstart = () => { begun = true; if (rec !== r) return; btn.textContent = 'تكلّم الآن'; btn.classList.add('on'); halt(10000); };
   r.onresult = e => {
+    if (!r.heard) { r.heard = true; log('result'); }
+    if (rec !== r) return;
     const parts = Array.from(e.results);
     got = parts.length === 1 ? Array.from(parts[0]).map(a => a.transcript) : [parts.map(x => x[0].transcript).join(' ')];
     got = got.filter(x => x.trim()); if (!got.length) { got = null; return; }
@@ -118,14 +126,14 @@ function listen(btn, cb, target) {
     if (target && best(target, got).score >= .99) return finish();
     halt(parts.at(-1).isFinal ? 600 : target ? 1300 : 1100);
   };
-  r.onerror = e => { if (rec !== r || e.error === 'aborted') return; failed = true; diag.mic = 'خطأ: ' + e.error; toast(MICERR[e.error] || 'توقّف الميكروفون. أعد المحاولة أو استعمل خانة الكتابة.'); setTimeout(finish, 400); };
+  r.onerror = e => { log(e.error); if (rec !== r || e.error === 'aborted') return; failed = true; diag.mic = 'خطأ: ' + e.error; toast(MICERR[e.error] || 'توقّف الميكروفون. أعد المحاولة أو استعمل خانة الكتابة.'); setTimeout(finish, 400); };
   r.onend = () => { r.live = false; if (ghost === r) ghost = null; r.after?.(); finish(); };
   const begin = () => {
     if (rec !== r) return;
     try { r.start(); r.live = true; } catch (e) { failed = true; diag.mic = 'خطأ: ' + e.name; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة.'); return; }
     t = setTimeout(() => { if (rec === r && !begun) { failed = true; diag.mic = 'لم يبدأ'; finish(); toast('لم يبدأ الميكروفون. استعمل خانة الكتابة تحت الجملة.'); } }, 15000);
   };
-  if (ios) settled(() => { if (rec === r) cue(begin); }, true); else begin();
+  if (ios) settled(() => { if (rec === r) cue(begin); }, 8000, () => { if (rec === r) ghost.adopt(btn, cb, target); }); else begin();
 }
 const NUM = { 1: 'uno', 2: 'due', 3: 'tre', 4: 'quattro', 5: 'cinque', 6: 'sei', 7: 'sette', 8: 'otto', 9: 'nove', 10: 'dieci', 11: 'undici', 12: 'dodici', 13: 'tredici', 15: 'quindici', 20: 'venti', 30: 'trenta', 40: 'quaranta', 50: 'cinquanta', 60: 'sessanta', 70: 'settanta', 80: 'ottanta', 90: 'novanta', 100: 'cento' };
 NUM[14] = 'quattordici'; NUM[16] = 'sedici'; NUM[17] = 'diciassette'; NUM[18] = 'diciotto'; NUM[19] = 'diciannove';
@@ -192,7 +200,7 @@ set() {
   <label>سرعة الصوت<select id="rate">${[[.7, 'بطيئة'], [.85, 'متوسطة'], [1, 'طبيعية']].map(([v, t]) => `<option value="${v}"${v == S.set.rate ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
   <h2 class="sub">فحص الصوت والميكروفون</h2><div class="two">${btn('say', 'جرّب الصوت', 'hear', 'Ciao, come stai?')}${mic ? btn('test', 'جرّب الميكروفون') : ''}</div>
   ${ios ? '<p class="soft sm">لا تسمع شيئًا؟ أوقف الوضع الصامت وارفع الصوت.</p>' : ''}
-  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br><bdi dir="ltr">${esc(ua)}</bdi></p>` : btn('diag', 'أظهر نتيجة الفحص')}</section>`;
+  ${V.diag ? `<p class="sm">الصوت: <bdi>${esc(diag.sound)}</bdi><br>الصوت الإيطالي: <bdi>${esc(voice ? voice.name : tts ? 'Claude' : 'غير موجود')}</bdi><br>الميكروفون: <bdi>${mic ? esc(diag.mic) : 'هذا المتصفح لا يدعمه'}</bdi><br>${diag.log.map((x, i) => `<bdi dir="ltr">${i + 1}) ${esc(x.join(', '))}</bdi><br>`).join('')}<bdi dir="ltr">${esc(ua)}</bdi></p>` : btn('diag', 'أظهر نتيجة الفحص')}</section>`;
 },
 snd() {
   return `<section class="w stack">${head('كيف تُقرأ الحروف', 'home')}<p class="soft">الإيطالية تُنطق كما تُكتب تقريبًا. هذه هي الاستثناءات. اضغط لتسمع.</p>
